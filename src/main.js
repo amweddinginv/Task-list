@@ -733,6 +733,8 @@ function onDown(e){
 listEl.addEventListener('pointerdown', onDown);
 $('#doneList').addEventListener('pointerdown', onDown);
 function beginDrag(d){
+  // On the board (and for whole cards) use the free drag, so tasks can go into any card.
+  if(d.hd || d.noSwipe || curProject === 'board'){ d.kanban = !d.hd; startDragCommon(d); return; }
   if(openSwipe){ openSwipe = null; document.querySelectorAll('.swipe.open').forEach(s=>s.classList.remove('open')); }
   const rows = [...listEl.querySelectorAll('.swipe')];
   d.index = rows.indexOf(d.row);
@@ -750,6 +752,17 @@ function beginDrag(d){
 document.addEventListener('pointermove', e => {
   const d = drag; if(!d || e.pointerId !== d.pointerId) return;
   const dx = e.clientX - d.startX, dy = e.clientY - d.startY;
+  if(!d.active && !d.swiping && d.noSwipe){
+    if(d.type === 'mouse'){ if(Math.hypot(dx, dy) > 5) beginDrag(d); }
+    else if(Math.abs(dx) > 8 || Math.abs(dy) > 8){ clearTimeout(d.timer); drag = null; }
+    if(!d.active) return;
+  }
+  if(d.active && (d.kanban || d.hd)){
+    e.preventDefault();
+    moveGhost(d, e.clientX, e.clientY);
+    (d.hd ? hPlace : kdPlace)(d, e.clientX, e.clientY);
+    return;
+  }
   if(!d.active && !d.swiping){
     if(Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2){
       clearTimeout(d.timer);
@@ -761,6 +774,7 @@ document.addEventListener('pointermove', e => {
     else if(d.type === 'mouse'){ if(Math.abs(dy) > 5 && d.canDrag) beginDrag(d); }
     else if(Math.abs(dx) > 8 || Math.abs(dy) > 8){ clearTimeout(d.timer); drag = null; }
     if(!d.active && !d.swiping) return;
+    if(d.kanban){ e.preventDefault(); moveGhost(d, e.clientX, e.clientY); kdPlace(d, e.clientX, e.clientY); return; }
   }
   if(d.swiping){
     e.preventDefault();
@@ -804,6 +818,13 @@ function endDrag(e){
   }
   if(!d.active) return;
   suppressUntil = Date.now() + 350;
+  if(d.kanban || d.hd){
+    cancelAnimationFrame(d.raf);
+    document.body.classList.remove('is-dragging');
+    if(e && e.type === 'pointercancel' && d.type !== 'mouse'){ d.ph.remove(); d.ghost.remove(); d.row.style.display = ''; renderList(); return; }
+    (d.hd ? hEnd : kdEnd)(d);
+    return;
+  }
   d.rows.forEach(r => { r.style.transform = ''; });
   d.row.classList.remove('dragging');
   document.body.classList.remove('is-dragging');
@@ -828,6 +849,7 @@ $('#list').innerHTML = `<div class="state"><strong>Loading your tasks…</strong
 
 // ---------- projects (Monday-style) ----------
 let projects = new Map();
+let archived = new Map();           // finished cards, kept so they can be restored
 let curProject = 'all';
 try { curProject = localStorage.getItem('project') || 'all'; } catch(e){}
 const PJ_COLORS = ['#00a86b', '#2564cf', '#e2445c', '#fdab3d', '#a25ddc', '#ff7575', '#579bfc', '#037f4c', '#ff642e', '#9d50dd'];
@@ -861,7 +883,8 @@ function renderProjects(){
     <button class="pj-card pj-all ${curProject === 'all' ? 'on' : ''}" data-pj="all"><span class="pj-name">All tasks</span><small>${all.open} open</small></button>
     <button class="pj-card pj-all ${curProject === 'board' ? 'on' : ''}" data-pj="board"><span class="pj-name">▦ Overview</span><small>Every project</small></button>
     ${cards}
-    <button class="pj-card pj-new" data-pj="new"><span class="pj-name">+ New project</span></button>`;
+    <button class="pj-card pj-new" data-pj="new"><span class="pj-name">+ New project</span></button>
+    ${archived.size ? `<button class="pj-card pj-all pj-arch" data-pj="archived"><span class="pj-name">Archived</span><small>${archived.size} finished</small></button>` : ''}`;
   const pj = projects.get(curProject);
   if(pj){
     const s = pjStats(pj.id);
@@ -869,6 +892,7 @@ function renderProjects(){
       <div class="pj-head-top"><span class="pj-dot"></span><b>${esc(pj.name)}</b>${statusPill(pj.status)}<button class="pj-more" data-pjact="menu" aria-label="Project options">⋯</button></div>
       <span class="pj-bar big"><i style="width:${s.pct}%"></i></span>
       <small>${s.done} of ${s.total} tasks done · ${s.pct}%${s.over ? ` · <em>${s.over} overdue</em>` : ''}</small>
+      ${s.total && !s.open ? `<button class="pj-finish" data-pjact="finish">✓ Finish card</button>` : ''}
     </div>`;
   } else if(curProject === 'none'){
     const s = pjStats('none');
@@ -890,7 +914,7 @@ function cardHTML(t){
   if(files.length) meta.push(`<span>${ICON.clip}${files.length}</span>`);
   if(links.length) meta.push(`<span>${ICON.link}${links.length}</span>`);
   if(steps.length) meta.push(`<span class="${steps.every(x => x.done) ? 'all' : ''}">☑ ${steps.filter(x => x.done).length}/${steps.length}</span>`);
-  return `<div class="tr-card ${t.done ? 'done' : ''}" data-open="${esc(t.id)}" draggable="true" role="button" tabindex="0">
+  return `<div class="tr-card ${t.done ? 'done' : ''}" data-open="${esc(t.id)}" ${t.done ? '' : `data-id="${esc(t.id)}"`} role="button" tabindex="0">
     ${labels.length ? `<div class="tr-labels">${labels.join('')}</div>` : ''}
     <div class="tr-title"><button class="tr-check ${t.done ? 'on' : ''}" data-cardcheck="${esc(t.id)}" aria-label="${t.done ? 'Mark as not completed' : 'Mark as completed'}">${ICON.check}</button><span>${esc(t.title || 'Untitled task')}</span></div>
     ${meta.length ? `<div class="tr-meta">${meta.join('')}</div>` : ''}
@@ -905,22 +929,25 @@ function boardHTML(){
     const done = list.filter(t => t.done).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
     const s = pjStats(pj.id);
     return `<section class="tr-col" data-col="${esc(pj.id)}" style="--pc:${esc(pj.color)}">
-      <header class="tr-head">
+      <header class="tr-head" title="Drag to move this card">
         <button class="tr-name" data-pj="${esc(pj.id)}">${esc(pj.name)}</button>
-        <span class="tr-count">${s.open}</span>
+        <span class="tr-count" title="${s.open} of ${s.total} left">${s.open}</span>
+        <button class="tr-menu" data-colmenu="${esc(pj.id)}" aria-label="Card options">⋯</button>
       </header>
       <div class="tr-sub">${statusPill(pj.status)}<span class="pj-bar"><i style="width:${s.pct}%"></i></span><small>${s.pct}%</small></div>
+      ${s.total && !s.open ? `<button class="tr-finish" data-finish="${esc(pj.id)}">✓ Finish card</button>` : ''}
       <div class="tr-cards">
         ${open.map(cardHTML).join('')}
         ${done.length ? `<button class="tr-done" data-showdone="${esc(pj.id)}">${bdShowDone.has(pj.id) ? '▾' : '▸'} ${done.length} done</button>` : ''}
         ${bdShowDone.has(pj.id) ? done.map(cardHTML).join('') : ''}
       </div>
       ${bdAdding === pj.id
-        ? `<form class="tr-addform" data-addform="${esc(pj.id)}"><textarea rows="2" placeholder="Enter a title for this card…" maxlength="300"></textarea><div><button class="btn" type="submit">Add card</button><button type="button" class="tr-x" data-addcancel aria-label="Cancel">${ICON.x}</button></div></form>`
-        : `<button class="tr-add" data-addto="${esc(pj.id)}">+ Add a card</button>`}
+        ? `<form class="tr-addform" data-addform="${esc(pj.id)}"><textarea rows="2" placeholder="Type a task, then press Enter…" maxlength="300"></textarea><div><button class="btn" type="submit">Add task</button><button type="button" class="tr-x" data-addcancel aria-label="Cancel">${ICON.x}</button></div></form>`
+        : `<button class="tr-add" data-addto="${esc(pj.id)}">+ Add a task</button>`}
     </section>`;
   }).join('')}
-  <button class="tr-col tr-newcol" data-pj="new">+ Add another list</button></div>`;
+  <button class="tr-col tr-newcol" data-pj="new">+ Add a card</button>
+  ${archived.size ? `<button class="tr-col tr-newcol tr-arch" data-pj="archived">Archived cards (${archived.size})</button>` : ''}</div>`;
 }
 async function newProject(){
   const name = (prompt('Project name') || '').trim();
@@ -937,13 +964,53 @@ async function updateProject(id, fields){
   const { error } = await sb.from('projects').update(fields).eq('id', id);
   if(error){ projects.set(id, pj); render(); flash('Could not save'); } else flash('Saved');
 }
-async function projectMenu(){
-  const pj = projects.get(curProject); if(!pj) return;
+// Finish a card: mark it done and archive it (nothing is deleted).
+async function finishProject(id){
+  const pj = projects.get(id); if(!pj) return;
+  const fields = { status: 'done', archived: true };
+  projects.delete(id); archived.set(id, { ...pj, ...fields });
+  if(curProject === id) setProject('board'); else render();
+  ding();
+  const { error } = await sb.from('projects').update(fields).eq('id', id);
+  if(error){ archived.delete(id); projects.set(id, pj); render(); flash('Could not finish the card'); return; }
+  showToast(`Finished "${pj.name}"`, 6000, () => { hideToast(); restoreProject(id, pj.status); });
+}
+async function restoreProject(id, status){
+  const pj = archived.get(id); if(!pj) return;
+  const order = Math.max(0, ...[...projects.values()].map(p => p.order)) + 1000;
+  const fields = { archived: false, status: status || (pj.status === 'done' ? 'working' : pj.status), order };
+  archived.delete(id); projects.set(id, { ...pj, ...fields }); render();
+  const { error } = await sb.from('projects').update(fields).eq('id', id);
+  if(error){ projects.delete(id); archived.set(id, pj); render(); flash('Could not restore the card'); return; }
+  flash(`Restored "${pj.name}"`);
+}
+async function openArchived(){
+  const list = [...archived.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  if(!list.length){ flash('No archived cards'); return; }
+  const id = await choose('Archived cards', list.map(pj => { const s = pjStats(pj.id); return { label: `${pj.name} · ${s.done}/${s.total} done`, value: pj.id }; }));
+  if(!id) return;
+  const pj = archived.get(id); if(!pj) return;
+  const pick = await choose(pj.name, [{ label: 'Restore to the board', value: 'restore' }, { label: 'Delete card forever (keeps its tasks)', value: 'delete', danger: true }]);
+  if(pick === 'restore') restoreProject(id);
+  if(pick === 'delete'){
+    archived.delete(id); render();
+    const { error } = await sb.from('projects').delete().eq('id', id);
+    if(error){ archived.set(id, pj); render(); flash('Could not delete'); } else flash('Card deleted');
+  }
+}
+async function projectMenu(pid = curProject){
+  const pj = projects.get(pid); if(!pj) return;
   const pick = await choose(pj.name, [
+    { label: 'Finish & archive card', value: 'finish' },
     { label: 'Rename', value: 'rename' }, { label: 'Change status', value: 'status' },
     { label: 'Change colour', value: 'color' }, { label: 'Move left', value: 'left' }, { label: 'Move right', value: 'right' },
     { label: 'Delete project (keeps its tasks)', value: 'delete', danger: true },
   ]);
+  if(pick === 'finish'){
+    const s = pjStats(pj.id);
+    if(s.open && !(await choose(`${s.open} task${s.open > 1 ? 's are' : ' is'} still open. Finish "${pj.name}" anyway?`, [{ label: 'Finish & archive', value: true }]))) return;
+    finishProject(pj.id); return;
+  }
   if(pick === 'rename'){ const n = (prompt('Project name', pj.name) || '').trim(); if(n) updateProject(pj.id, { name: n.slice(0, 80) }); }
   if(pick === 'status'){ const st = await choose('Status', Object.entries(PJ_STATUS).map(([v, [l]]) => ({ label: l, value: v }))); if(st) updateProject(pj.id, { status: st }); }
   if(pick === 'color'){
@@ -960,22 +1027,33 @@ async function projectMenu(){
   if(pick === 'delete'){
     const ok = await choose(`Delete "${pj.name}"? Its tasks stay in All tasks.`, [{ label: 'Delete project', value: true, danger: true }]);
     if(!ok) return;
-    projects.delete(pj.id); setProject('all');
+    projects.delete(pj.id); if(curProject === pj.id) setProject('all'); else render();
     const { error } = await sb.from('projects').delete().eq('id', pj.id);
     if(error) flash('Could not delete'); else flash('Project deleted');
   }
 }
 $('#projects').addEventListener('click', e => {
   const b = e.target.closest('[data-pj]'); if(!b) return;
+  if(Date.now() < suppressUntil) return;
   if(b.dataset.pj === 'new'){ newProject(); return; }
+  if(b.dataset.pj === 'archived'){ openArchived(); return; }
   setProject(b.dataset.pj);
   b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
 });
-$('#pjHead').addEventListener('click', e => { if(e.target.closest('[data-pjact="menu"]')) projectMenu(); });
+$('#pjHead').addEventListener('click', e => {
+  if(e.target.closest('[data-pjact="menu"]')) projectMenu();
+  if(e.target.closest('[data-pjact="finish"]')) finishProject(curProject);
+});
 function boardAdd(pid, title){
   createTask(newId(), {title, important:false, priority:'normal', done:false, notes:'', steps:[], links:[], files:[], created:Date.now(), completedAt:null, order: edgeOrder(1), projectId: pid});
 }
 $('#board').addEventListener('click', e => {
+  if(Date.now() < suppressUntil) return;
+  const fin = e.target.closest('[data-finish]');
+  if(fin){ finishProject(fin.dataset.finish); return; }
+  const menu = e.target.closest('[data-colmenu]');
+  if(menu){ projectMenu(menu.dataset.colmenu); return; }
+  if(e.target.closest('[data-pj="archived"]')){ openArchived(); return; }
   const chk = e.target.closest('[data-cardcheck]');
   if(chk){ e.stopPropagation(); toggleDone(chk.dataset.cardcheck, chk); return; }
   const add = e.target.closest('[data-addto]');
@@ -1004,36 +1082,163 @@ $('#board').addEventListener('keydown', e => {
   if(e.target.matches('.tr-addform textarea') && e.key === 'Escape'){ bdAdding = null; $('#board').innerHTML = boardHTML(); }
   if(e.target.classList.contains('tr-card') && e.key === 'Enter'){ selected = e.target.dataset.open; render(true); }
 });
-// Drag a card to another list (desktop, and touch where the browser supports it).
-let dragCard = null;
-$('#board').addEventListener('dragstart', e => {
-  const c = e.target.closest('.tr-card'); if(!c) return;
-  dragCard = c.dataset.open; c.classList.add('dragging');
-  try { e.dataTransfer.setData('text/plain', dragCard); e.dataTransfer.effectAllowed = 'move'; } catch(err){}
-});
-$('#board').addEventListener('dragend', e => { const c = e.target.closest('.tr-card'); if(c) c.classList.remove('dragging'); document.querySelectorAll('.tr-col.over').forEach(x => x.classList.remove('over')); dragCard = null; });
-$('#board').addEventListener('dragover', e => {
-  const col = e.target.closest('[data-col]'); if(!col || !dragCard) return;
-  e.preventDefault();
-  document.querySelectorAll('.tr-col.over').forEach(x => { if(x !== col) x.classList.remove('over'); });
-  col.classList.add('over');
-});
-$('#board').addEventListener('drop', e => {
-  const col = e.target.closest('[data-col]'); if(!col || !dragCard) return;
-  e.preventDefault();
-  const t = tasks.get(dragCard), pid = col.dataset.col;
-  col.classList.remove('over');
-  if(t && t.projectId !== pid){ patch(t.id, {projectId: pid, order: edgeOrder(1, t.id)}); flash('Moved to ' + (projects.get(pid) || {}).name); }
-  dragCard = null;
-});
+// ---------- board dragging ----------
+// Tasks: drag up and down inside a card, into another card, or between a card and the General list.
+// Cards: drag a card's header (or its tile in the strip at the top) left and right.
+// Mouse: just drag. Touch: press and hold, then drag.
+const orderBetween = (a, b) => a != null && b != null ? (a + b) / 2 : a != null ? a + 1000 : b != null ? b - 1000 : 1000;
+function makeGhost(d){
+  const r = d.row.getBoundingClientRect();
+  const g = d.row.cloneNode(true);
+  g.classList.add('kd-ghost'); g.classList.remove('selected', 'open');
+  g.removeAttribute('data-id'); g.removeAttribute('data-col'); g.removeAttribute('data-pj');
+  g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
+  document.body.appendChild(g);
+  d.ghost = g; d.offX = d.startX - r.left; d.offY = d.startY - r.top; d.w = r.width; d.h = r.height;
+  moveGhost(d, d.startX, d.startY);
+}
+function moveGhost(d, x, y){ d.lastX = x; d.lastY = y; d.ghost.style.transform = `translate(${x - d.offX}px, ${y - d.offY}px)`; }
+function startDragCommon(d){
+  if(openSwipe){ openSwipe = null; document.querySelectorAll('.swipe.open').forEach(s => s.classList.remove('open')); }
+  d.active = true;
+  makeGhost(d);
+  const ph = document.createElement('div');
+  ph.className = d.hd ? 'kd-hph' : 'kd-ph';
+  if(d.hd) ph.style.width = d.w + 'px'; else ph.style.height = d.h + 'px';
+  d.row.parentElement.insertBefore(ph, d.row);
+  d.row.style.display = 'none';
+  d.ph = ph;
+  d.from = { parent: ph.parentElement, next: d.row.nextElementSibling };
+  document.body.classList.add('is-dragging');
+  // Capture on the page itself: the dragged element is hidden and may move around.
+  try { document.documentElement.setPointerCapture(d.pointerId); } catch(err){}
+  if(d.type !== 'mouse' && navigator.vibrate){ try { navigator.vibrate(10); } catch(err){} }
+  const tick = () => { if(drag !== d) return; autoScroll(d); d.raf = requestAnimationFrame(tick); };
+  d.raf = requestAnimationFrame(tick);
+}
+function autoScroll(d){
+  const x = d.lastX, y = d.lastY, E = 48, S = 14;
+  let moved = false;
+  const box = d.hd ? document.querySelector(d.hd.box) : document.querySelector('.tr-board');
+  if(box){
+    const r = box.getBoundingClientRect();
+    if(y >= r.top && y <= r.bottom){
+      if(x < r.left + E && box.scrollLeft > 0){ box.scrollLeft -= S; moved = true; }
+      else if(x > r.right - E && box.scrollLeft < box.scrollWidth - box.clientWidth){ box.scrollLeft += S; moved = true; }
+    }
+  }
+  if(!d.hd){
+    const under = document.elementFromPoint(x, y);
+    const cards = under && under.closest('.tr-cards');
+    if(cards){
+      const r = cards.getBoundingClientRect();
+      if(y < r.top + 30 && cards.scrollTop > 0){ cards.scrollTop -= 8; moved = true; }
+      else if(y > r.bottom - 30 && cards.scrollTop < cards.scrollHeight - cards.clientHeight){ cards.scrollTop += 8; moved = true; }
+    }
+    if(y < 60 && window.scrollY > 0){ window.scrollBy(0, -10); moved = true; }
+    else if(y > innerHeight - 90){ window.scrollBy(0, 10); moved = true; }
+  }
+  if(moved) (d.hd ? hPlace : kdPlace)(d, x, y);
+}
+// Tasks
+function kdPlace(d, x, y){
+  const under = document.elementFromPoint(x, y);
+  if(!under) return;
+  document.querySelectorAll('.tr-col.over').forEach(c => c.classList.remove('over'));
+  const col = under.closest('.tr-col[data-col]');
+  let box = null, items = [], tail = null;
+  if(col){
+    col.classList.add('over');
+    box = col.querySelector('.tr-cards');
+    items = [...box.querySelectorAll('.tr-card[data-id]')];
+    tail = box.querySelector('.tr-done');
+  } else if(under.closest('#list') || under.closest('#genTitle') || under.closest('#addForm')){
+    box = $('#list');
+    items = [...box.querySelectorAll(':scope > .swipe')];
+  }
+  if(!box) return;
+  items = items.filter(el => el !== d.row);
+  const before = items.find(el => { const r = el.getBoundingClientRect(); return y < r.top + r.height / 2; });
+  if(before){ if(d.ph.nextElementSibling !== before) box.insertBefore(d.ph, before); }
+  else if(items.length){ const last = items[items.length - 1]; if(last.nextElementSibling !== d.ph) last.after(d.ph); }
+  else if(tail){ if(d.ph.nextElementSibling !== tail) box.insertBefore(d.ph, tail); }
+  else if(d.ph.parentElement !== box || box.querySelector('.state')) { const st = box.querySelector('.state'); st ? st.before(d.ph) : box.appendChild(d.ph); }
+}
+function kdEnd(d){
+  document.querySelectorAll('.tr-col.over').forEach(c => c.classList.remove('over'));
+  const ph = d.ph, box = ph.parentElement;
+  const col = box && box.closest('.tr-col[data-col]');
+  const inList = box && box.id === 'list';
+  const sib = (el, dir) => { let s = el[dir]; while(s && !(s.dataset && s.dataset.id && s !== d.row)) s = s[dir]; return s; };
+  const prev = sib(ph, 'previousElementSibling'), next = sib(ph, 'nextElementSibling');
+  const same = ph.parentElement === d.from.parent && (ph.nextElementSibling === d.row || ph.nextElementSibling === d.from.next);
+  ph.remove(); d.ghost.remove(); d.row.style.display = '';
+  if(!(col || inList) || same){ renderList(); return; }
+  const id = d.row.dataset.id || d.row.dataset.open, t = tasks.get(id); if(!t){ renderList(); return; }
+  const pid = col ? col.dataset.col : null;
+  const a = prev && tasks.get(prev.dataset.id), b = next && tasks.get(next.dataset.id);
+  const f = { order: orderBetween(a ? ord(a) : null, b ? ord(b) : null) };
+  const curPid = t.projectId && projects.has(t.projectId) ? t.projectId : null;
+  if(curPid !== pid) f.projectId = pid;
+  patch(id, f);
+  if('projectId' in f) flash('Moved to ' + (pid ? (projects.get(pid) || {}).name : 'General'));
+}
+// Cards (columns on the board, tiles in the top strip)
+function hPlace(d, x){
+  const box = d.ph.parentElement;
+  const items = [...box.querySelectorAll(d.hd.item)].filter(el => el !== d.row && projects.has(el.dataset.col || el.dataset.pj));
+  const before = items.find(el => { const r = el.getBoundingClientRect(); return x < r.left + r.width / 2; });
+  if(before){ if(d.ph.nextElementSibling !== before) box.insertBefore(d.ph, before); }
+  else if(items.length){ const last = items[items.length - 1]; if(last.nextElementSibling !== d.ph) last.after(d.ph); }
+}
+function hEnd(d){
+  const ph = d.ph, key = el => el && (el.dataset.col || el.dataset.pj);
+  const isCard = el => el && el !== d.row && projects.has(key(el)) && el.matches(d.hd.item);
+  let p = ph.previousElementSibling; while(p && !isCard(p)) p = p.previousElementSibling;
+  let n = ph.nextElementSibling; while(n && !isCard(n)) n = n.nextElementSibling;
+  const same = ph.nextElementSibling === d.row || ph.nextElementSibling === d.from.next;
+  ph.remove(); d.ghost.remove(); d.row.style.display = '';
+  if(same){ renderList(); return; }
+  const id = key(d.row), a = projects.get(key(p)), b = projects.get(key(n));
+  updateProject(id, { order: orderBetween(a ? a.order : null, b ? b.order : null) });
+}
+function boardDown(e, hdFor){
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
+  if(!canWrite || query) return;
+  if(e.target.closest('textarea, input, form, [data-cardcheck], [data-colmenu], [data-finish], [data-addto], [data-showdone]')) return;
+  let row = null, hd = null;
+  if(hdFor === 'strip'){
+    row = e.target.closest('.pj-card[data-pj]');
+    if(!row || !projects.has(row.dataset.pj)) return;
+    hd = { box: '#projects', item: '.pj-card[data-pj]' };
+  } else {
+    row = e.target.closest('.tr-card[data-id]');
+    if(!row){
+      const head = e.target.closest('.tr-head'); if(!head) return;
+      row = head.closest('.tr-col[data-col]'); if(!row) return;
+      hd = { box: '.tr-board', item: '.tr-col[data-col]' };
+    }
+  }
+  const d = { row, hd, noSwipe: true, canDrag: true, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, type: e.pointerType, active: false, swiping: false };
+  drag = d;
+  if(e.pointerType !== 'mouse') d.timer = setTimeout(() => { if(drag === d && !d.active) beginDrag(d); }, 350);
+}
+$('#board').addEventListener('pointerdown', e => boardDown(e, 'board'));
+$('#projects').addEventListener('pointerdown', e => boardDown(e, 'strip'));
+// Stop the long-press menu on cards so press-and-hold can start a drag.
+['#board', '#projects'].forEach(s => $(s).addEventListener('contextmenu', e => { if(e.target.closest('.tr-card, .tr-head, .pj-card')) e.preventDefault(); }));
 
 // ---------- live data from Supabase ----------
 let channel = null, needRefetch = false, loaded = false, openTaskId = new URLSearchParams(location.search).get('task');
 async function refetch(){
   if(!user) return;
   if(inflightTotal){ needRefetch = true; return; }
-  const [{ data, error }, pjRes] = await Promise.all([sb.from('tasks').select('*'), sb.from('projects').select('*').eq('archived', false)]);
-  if(!pjRes.error){ projects = new Map(pjRes.data.map(p => [p.id, p])); if(projects.size === 0 && !['all','board','none'].includes(curProject)) curProject = 'all'; }
+  const [{ data, error }, pjRes] = await Promise.all([sb.from('tasks').select('*'), sb.from('projects').select('*')]);
+  if(!pjRes.error){
+    projects = new Map(pjRes.data.filter(p => !p.archived).map(p => [p.id, p]));
+    archived = new Map(pjRes.data.filter(p => p.archived).map(p => [p.id, p]));
+    if(!projects.has(curProject) && !['all','board','none'].includes(curProject)) curProject = 'all';
+  }
   if(error){ setStatus("Can't reach your saved tasks right now. They'll appear when the connection is back."); return; }
   if(inflightTotal){ needRefetch = true; return; }
   const next = new Map();
@@ -1061,8 +1266,10 @@ function subscribe(){
   channel = sb.channel('tasks-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'projects' }, p => {
-      if(p.eventType === 'DELETE' || (p.new && p.new.archived)) projects.delete((p.old && p.old.id) || p.new.id);
-      else projects.set(p.new.id, p.new);
+      const id = (p.old && p.old.id) || (p.new && p.new.id);
+      if(p.eventType === 'DELETE'){ projects.delete(id); archived.delete(id); }
+      else if(p.new.archived){ projects.delete(id); archived.set(id, p.new); }
+      else { archived.delete(id); projects.set(id, p.new); }
       if(!projects.has(curProject) && !['all','board','none'].includes(curProject)) curProject = 'all';
       render();
     })
@@ -1086,6 +1293,10 @@ function startData(){
   const go = new URLSearchParams(location.search).get('go');
   if(go && /^https:\/\/maps\.apple\.com\//.test(go)){ history.replaceState(null, '', '/'); location.href = go; }
 }
+
+// ---------- no zooming (iPhone ignores user-scalable=no, so block pinch here too) ----------
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if(e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 // ---------- tabs ----------
 const cal = initCalendar({ sb, $, esc, flash, info: (m) => info(m), getUser: () => user });

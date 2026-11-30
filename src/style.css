@@ -578,3 +578,28 @@ input:disabled,select:disabled,textarea:disabled{opacity:.55}
 .p-foot .del-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:6px;color:var(--high);font-weight:600;font-size:13px;border:1px solid color-mix(in srgb,var(--high) 40%,transparent)}
 .p-foot .del-btn:hover{background:var(--high-soft)}
 .p-foot .del-btn svg{width:15px;height:15px}
+
+/* ---------- no zoom on phones ---------- */
+html{touch-action:manipulation}
+@media (pointer:coarse){input,textarea,select{font-size:16px!important}.p-title{font-size:18px!important}}
+
+/* ---------- drag tasks and cards ---------- */
+.tr-card[data-id],.tr-head,.pj-card{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tr-head{cursor:grab}
+.kd-ghost{position:fixed;left:0;top:0;z-index:200;pointer-events:none;margin:0;opacity:.97;box-shadow:0 12px 28px rgba(0,0,0,.28)!important;will-change:transform}
+.kd-ghost.tr-card,.kd-ghost.swipe{rotate:2deg}
+.kd-ghost .swipe-del{display:none}
+.kd-ghost.tr-col{max-height:66vh;overflow:hidden}
+.kd-ph{flex:none;border-radius:8px;background:color-mix(in srgb,var(--accent) 10%,transparent);border:2px dashed color-mix(in srgb,var(--accent) 45%,transparent);box-sizing:border-box}
+.kd-hph{flex:none;align-self:stretch;border-radius:12px;background:color-mix(in srgb,var(--accent) 8%,transparent);border:2px dashed color-mix(in srgb,var(--accent) 45%,transparent);box-sizing:border-box}
+
+/* ---------- card menu, finish and archive ---------- */
+.tr-head{justify-content:flex-start}
+.tr-head .tr-name{flex:1}
+.tr-menu{flex:none;width:28px;height:28px;border-radius:6px;font-size:18px;line-height:1;color:var(--muted)}
+.tr-menu:hover{background:color-mix(in srgb,var(--pc) 16%,transparent);color:var(--fg)}
+.tr-finish{display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 10px;border-radius:8px;background:#1f845a;color:#fff;font-weight:700;font-size:14px}
+.tr-finish:hover{background:#196c49}
+.tr-arch{background:transparent;border:1.5px dashed var(--border);border-top-width:1.5px}
+.pj-finish{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:6px;background:#1f845a;color:#fff;font-weight:700;font-size:13px}
+.pj-arch{border-top-color:var(--border);color:var(--muted)}

@@ -177,7 +177,15 @@ The projects live in `public.projects`:
 | `color` | Hex colour, such as `#00a86b`. |
 | `status` | `not_started`, `working`, `stuck` or `done`. |
 | `order` | Position of the card. Smaller is further left. |
-| `archived` | `true` hides the project. |
+| `archived` | `true` = finished card. It leaves the board and shows under **Archived**, where it can be restored. |
+
+**On the board:** drag tasks up and down inside a card, into another card, or to and from the General list (mouse: just drag; phone: press and hold, then drag). Drag a card's header, or its tile in the top strip, left or right to reorder cards. When every task in a card is done, a **Finish card** button appears; finishing sets `status = 'done'` and `archived = true` (also in each card's ⋯ menu). The zoom is locked on phones.
+
+```sql
+-- Finish (archive) a card, or bring it back
+update public.projects set status = 'done', archived = true where name = 'Current Outing';
+update public.projects set archived = false, status = 'working' where name = 'Current Outing';
+```
 
 A task belongs to a project through `tasks.project_id`. `null` means no project.
 
