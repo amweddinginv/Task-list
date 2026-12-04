@@ -1329,6 +1329,7 @@ function setMode(up){
   $('#modeBtn').textContent = up ? 'Already have an account? Sign in' : 'First time here? Create your account';
   $('#password').setAttribute('autocomplete', up ? 'new-password' : 'current-password');
   $('#password').placeholder = up ? 'Password (8+ characters)' : 'Password';
+  if(up) $('#password').setAttribute('minlength', '8'); else $('#password').removeAttribute('minlength');
   $('#forgotBtn').hidden = up;
   authErr(''); authOk('');
 }
