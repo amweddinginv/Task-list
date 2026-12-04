@@ -465,7 +465,7 @@ export function initCalendar({ sb, $, esc, flash, info, getUser }) {
     }
     closeSheet();
     let res;
-    if (draft.scope === 'new') res = await sb.from('calendar_events').insert(fields).select().single();
+    if (draft.scope === 'new') res = await sb.from('calendar_events').insert({ ...fields, user_id: getUser().id }).select().single();
     else res = await sb.from('calendar_events').update(fields).eq('id', draft.targetId).select().single();
     if (res.error) { flash('Could not save the event'); console.error(res.error); return; }
     events.set(res.data.id, res.data);

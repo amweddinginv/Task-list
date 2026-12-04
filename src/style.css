@@ -603,3 +603,86 @@ html{touch-action:manipulation}
 .tr-arch{background:transparent;border:1.5px dashed var(--border);border-top-width:1.5px}
 .pj-finish{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:6px;background:#1f845a;color:#fff;font-weight:700;font-size:13px}
 .pj-arch{border-top-color:var(--border);color:var(--muted)}
+
+/* =====================================================================
+   "Notes" layout (Maram): iPhone Notes look, light mode
+   ===================================================================== */
+body.nt-mode{background:#F2F2F7;color:#000;color-scheme:light}
+.nt{--y:#E8B43A;--gray:#8A8A8E;--sep:rgba(60,60,67,.29);--fill:rgba(118,118,128,.12);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;letter-spacing:-.01em;min-height:100vh;min-height:100dvh;color:#000;background:#F2F2F7}
+.nt *{-webkit-tap-highlight-color:transparent}
+.nt button{font-family:inherit;color:inherit}
+.nt-page{max-width:700px;margin:0 auto;padding:0 16px calc(64px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.nt-nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;height:44px;margin:0 -16px;padding:calc(env(safe-area-inset-top,0px)) 12px 0;box-sizing:content-box;background:rgba(242,242,247,.86);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+.nt-icon{width:44px;height:44px;display:grid;place-items:center;color:var(--y)}
+.nt-yellow{color:var(--y)}
+.nt-large{font-size:34px;line-height:41px;font-weight:700;letter-spacing:.37px;margin:2px 0 8px}
+.nt-search{display:flex;align-items:center;gap:6px;height:36px;padding:0 8px;border-radius:10px;background:var(--fill);color:var(--gray);margin-bottom:6px}
+.nt-search input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:inherit;font-size:17px;color:#000;padding:0;-webkit-appearance:none;appearance:none}
+.nt-search input::placeholder{color:var(--gray)}
+.nt-search input::-webkit-search-cancel-button{display:none}
+.nt-sec{font-size:20px;line-height:25px;font-weight:700;letter-spacing:.38px;margin:18px 0 8px}
+.nt-group{background:#fff;border-radius:10px;overflow:hidden}
+.nt-swipe{position:relative;--sw:78px;overflow:hidden}
+.nt-swipe + .nt-swipe .nt-row::before{content:"";position:absolute;left:16px;right:0;top:0;height:.5px;background:var(--sep)}
+.nt-del{position:absolute;top:0;right:0;bottom:0;width:var(--sw);background:#FF3B30;color:#fff;display:flex;align-items:center;justify-content:center;border:0}
+.nt-row{position:relative;z-index:1;background:#fff;padding:11px 16px 11px;display:flex;flex-direction:column;gap:2px;cursor:pointer;transition:transform .25s cubic-bezier(.2,.8,.2,1);touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.nt-row:active{background:#E5E5EA}
+.nt-row b{font-size:17px;line-height:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-row span{font-size:15px;line-height:20px;color:var(--gray);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-row time{color:#3C3C43;opacity:.85;margin-right:7px}
+.nt-empty{text-align:center;color:var(--gray);font-size:17px;padding:80px 20px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.nt-empty small{font-size:15px;display:flex;align-items:center;gap:4px}
+.nt-empty small svg{width:20px;height:20px;color:var(--y)}
+.nt-toolbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;padding:4px max(12px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));background:rgba(249,249,249,.94);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep)}
+.nt-count{text-align:center;font-size:11px;color:#000;letter-spacing:.07px}
+
+/* one list, opened like a note */
+.nt-note{background:#fff;min-height:100vh;min-height:100dvh;max-width:none;margin:0}
+body.nt-mode:has(.nt-note){background:#fff}
+.nt-note .nt-nav{background:rgba(255,255,255,.9);margin:0 -16px}
+.nt-back{display:flex;align-items:center;gap:5px;color:var(--y);font-size:17px;height:44px;padding:0 4px}
+.nt-back svg{margin-top:1px}
+.nt-nav-right{display:flex;align-items:center}
+.nt-done{color:var(--y);font-size:17px;font-weight:600;padding:0 8px;height:44px}
+.nt-scroll{max-width:700px;margin:0 auto}
+.nt-date{text-align:center;color:var(--gray);font-size:13px;margin:6px 0 12px}
+.nt-title{display:block;width:100%;border:0;outline:none;resize:none;overflow:hidden;background:transparent;font:inherit;font-size:28px;line-height:34px;font-weight:700;letter-spacing:.36px;color:#000;padding:0;margin:0 0 6px}
+.nt-title::placeholder{color:#C7C7CC}
+.nt-items{display:flex;flex-direction:column}
+.nt-item{display:flex;align-items:flex-start;gap:10px;padding:5px 0;background:#fff}
+.nt-circle{flex:none;width:24px;height:24px;margin-top:1px;border-radius:50%;border:1.5px solid #C7C7CC;display:grid;place-items:center;transition:background .15s,border-color .15s,transform .15s}
+.nt-circle svg{opacity:0;transition:opacity .15s}
+.nt-item.on .nt-circle{background:var(--y);border-color:var(--y)}
+.nt-item.on .nt-circle svg{opacity:1}
+.nt-circle:active{transform:scale(.88)}
+.nt-item textarea{flex:1;min-width:0;border:0;outline:none;resize:none;overflow:hidden;background:transparent;font:inherit;font-size:17px;line-height:22px;color:#000;padding:2px 0;margin:0}
+.nt-item.on textarea{color:#000}
+.nt-tail{min-height:45vh;cursor:text}
+
+/* toast and iOS-style action sheet */
+.nt-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;align-items:center;gap:16px;background:rgba(30,30,30,.92);color:#fff;padding:11px 16px;border-radius:14px;font:15px -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.nt-toast button{color:var(--y,#E8B43A);font-weight:600;font-size:15px}
+.nt-sheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;justify-content:center;padding:8px max(8px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+.nt-as{width:min(420px,100%);display:flex;flex-direction:column;gap:8px}
+.nt-as-group{background:rgba(249,249,249,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-radius:13px;overflow:hidden;display:flex;flex-direction:column}
+.nt-as p{margin:0;padding:13px 16px;text-align:center;color:#8A8A8E;font-size:13px;border-bottom:.5px solid rgba(60,60,67,.29)}
+.nt-as button{height:57px;font-size:20px;color:#007AFF;border-top:.5px solid rgba(60,60,67,.29)}
+.nt-as-group button:first-of-type{border-top:0}
+.nt-as p + button{border-top:0}
+.nt-as button.red{color:#FF3B30}
+.nt-as-cancel{background:#fff;border-radius:13px;font-weight:600;border:0!important}
+.nt-pw{width:min(420px,100%);align-self:center;margin-bottom:auto;margin-top:18vh;background:#fff;border-radius:14px;padding:18px 16px 12px;display:flex;flex-direction:column;gap:10px}
+.nt-pw h3{margin:0 0 4px;text-align:center;font-size:17px;font-weight:600}
+.nt-pw input{height:44px;border-radius:10px;border:0;background:rgba(118,118,128,.12);padding:0 12px;font-size:17px;outline:none}
+.nt-pw-err{margin:0;color:#FF3B30;font-size:13px}
+.nt-pw div{display:flex;justify-content:space-between;margin-top:4px}
+.nt-pw div button{color:#E8B43A;font-size:17px;padding:8px}
+.nt-pw div button.b{font-weight:600}
+/* Notes layout: win over the app-wide button/input rules */
+.nt .nt-icon,.nt .nt-back,.nt .nt-done,.nt .nt-yellow{color:var(--y)}
+.nt .nt-del{color:#fff}
+.nt .nt-title{font-size:28px!important;line-height:34px}
+.nt .nt-item textarea,.nt .nt-search input{font-size:17px!important}
+.nt-sheet .nt-pw input{font-size:17px!important}

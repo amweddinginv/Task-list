@@ -113,6 +113,9 @@
   <button type="button" data-tab="cal"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="14" rx="2"/><path d="M2.5 7.5h15M6.5 2v3M13.5 2v3" stroke-linecap="round"/><path d="M6 11h2M9 11h2M12 11h2M6 14h2M9 14h2" stroke-linecap="round"/></svg><span>Calendar</span></button>
   <button type="button" data-tab="mood"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><circle cx="7.3" cy="8.5" r=".6" fill="currentColor"/><circle cx="12.7" cy="8.5" r=".6" fill="currentColor"/><path d="M6.8 12q3.2 3 6.4 0"/></svg><span>Mood</span></button>
 </nav>
+<section id="notesView" class="nt" hidden aria-label="Lists"></section>
+<div class="nt-toast" id="ntToast" hidden role="status"></div>
+<div class="nt-sheet" id="ntSheet" hidden></div>
 <div class="saving" id="saving">Saved</div>
 <div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastBtn" type="button">Undo</button><div class="bar" id="toastBar"></div></div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-label="File preview"></div>

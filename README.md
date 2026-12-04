@@ -70,6 +70,26 @@ update public.routines set days = '{1,2,3,4,5}' where title like '%McMaster%';
 
 Apple Maps links: `https://maps.apple.com/?daddr=<address>&dirflg=d`. `dirflg` is `d` for driving, `w` for walking or `r` for transit.
 
+## Users and layouts
+
+There are two accounts. Each one sees only its own rows: every table has row level security on `user_id = auth.uid()`, and the app sends the signed-in user's `user_id` on every insert.
+
+| user | layout | what they see |
+|---|---|---|
+| Aboud | `board` | Tasks (To Do list, projects, Trello-style Overview), Calendar and Mood tabs |
+| Maram | `notes` | An iPhone Notes-style checklist app: a list of lists, and each list opens like a note |
+
+- **Layout setting:** `user_settings.layout` (`'board'` or `'notes'`). The app reads it right after sign-in.
+- **Notes layout storage:** each list is a row in `projects`, and each checklist item is a row in `tasks` (`title`, `done`, `order`, `project_id`).
+- **Sign-ups:** closed, except for emails in `public.signup_allowlist`.
+- **Passwords:** each person can change theirs (Maram: ⋯ → Change Password).
+- **SQL from a Claude chat:** inserts without a login default to Aboud's account (the oldest active user). To add something for Maram, set `user_id` to her id explicitly, for example:
+  ```sql
+  insert into public.tasks (title, project_id, user_id)
+  select 'Milk', p.id, p.user_id from public.projects p
+  where p.name = 'Groceries' and p.user_id = (select id from auth.users where email = 'maram_farman@hotmail.com');
+  ```
+
 ## Run locally
 
 ```

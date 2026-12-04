@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_KEY, VAPID_PUBLIC_KEY, FILES_BUCKET } from './config.js';
 import { initCalendar } from './calendar.js';
 import { initMood } from './mood.js';
+import { initNotes } from './notes.js';
 
 const ICON = {
   check:'<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>',
@@ -43,7 +44,7 @@ const must = ({error}) => { if(error) throw error; };
 const col = {
   doc: id => ({
     update: fields => sb.from('tasks').update(toRow(fields)).eq('id', id).then(must),
-    set: data => sb.from('tasks').upsert({ id, ...toRow(data) }).then(must),
+    set: data => sb.from('tasks').upsert({ id, user_id: user.id, ...toRow(data) }).then(must),
     delete: () => sb.from('tasks').delete().eq('id', id).then(must)
   })
 };
@@ -954,7 +955,7 @@ async function newProject(){
   if(!name) return;
   const order = Math.max(0, ...[...projects.values()].map(p => p.order)) + 1000;
   const color = PJ_COLORS[projects.size % PJ_COLORS.length];
-  const { data, error } = await sb.from('projects').insert({ name: name.slice(0, 80), color, order, status: 'working' }).select().single();
+  const { data, error } = await sb.from('projects').insert({ user_id: user.id, name: name.slice(0, 80), color, order, status: 'working' }).select().single();
   if(error){ flash('Could not create the project'); return; }
   projects.set(data.id, data); setProject(data.id); flash('Project created');
 }
@@ -1378,7 +1379,28 @@ $('#signOutBtn').addEventListener('click', async () => {
   await sb.auth.signOut();
 });
 
-function showSignedIn(u){
+const notes = initNotes({ sb, $, esc });
+let layout = null;               // 'board' or 'notes', from user_settings.layout
+async function layoutFor(u){
+  const key = 'layout:' + u.id;
+  const { data, error } = await sb.from('user_settings').select('layout').eq('user_id', u.id).maybeSingle();
+  if(!error){ const l = (data && data.layout) || 'board'; try { localStorage.setItem(key, l); } catch(e){} return l; }
+  try { return localStorage.getItem(key) || 'board'; } catch(e){ return 'board'; }
+}
+async function showSignedIn(u){
+  if(u && (!user || user.id !== u.id)){
+    // Pick the layout before showing anything, so nobody sees the other layout flash up.
+    $('#auth').hidden = true;
+    layout = await layoutFor(u);
+  }
+  if(u && layout === 'notes' && !recovering){
+    const was = user && user.id;
+    user = u;
+    ['#app', '#calView', '#moodView', '#tabbar'].forEach(s => $(s).hidden = true);
+    if(was !== u.id) notes.start(u);
+    return;
+  }
+  if(!u && layout === 'notes'){ notes.stop(); layout = null; }
   const was = user && user.id;
   user = u;
   if(recovering){ $('#auth').hidden = false; $('#app').hidden = true; $('#calView').hidden = true; $('#moodView').hidden = true; $('#tabbar').hidden = true; return; }
@@ -1527,7 +1549,7 @@ async function refreshBell(){
 async function saveSub(sub){
   const j = sub.toJSON();
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Toronto';
-  const { error } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz }, { onConflict: 'endpoint' });
+  const { error } = await sb.from('push_subscriptions').upsert({ user_id: user.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz }, { onConflict: 'endpoint' });
   if(error) throw error;
 }
 function info(msg, ms = 9000){ showToast(msg, ms, null); }
