@@ -46,6 +46,23 @@ The top of the **Mood** tab shows the Capricorn horoscope from Astrology.com.
 - **Other signs:** pass a different sign in the request body: `{"sign":"leo"}`.
 - **Scope:** for personal use only.
 
+## Workout level
+
+The level button at the top right of the Tasks header turns workouts into a Black Ops-style rank. It reads `public.workout_sets` (one row per set) and updates live.
+
+| column | meaning |
+|---|---|
+| `performed_on` | The workout date. |
+| `exercise`, `muscle` | Muscle is one of Shoulders, Back, Chest, Arms, Legs, Core. |
+| `weight_lb`, `implements` | Weight per implement; `implements` is 2 for a pair of dumbbells. |
+| `side` | `left` or `right` for single-arm work, one row per side. |
+| `set_no`, `reps`, `note` | Drop sets share a `set_no`. |
+
+- **XP:** weight × implements × reps ÷ 10 per set, 100 per workout day, 50 per exercise record per day.
+- **Levels:** 1 to 55 (level n to n+1 costs 300 + 20(n−1) XP), then Prestige 1 to 10, then Prestige Master up to level 1,000 at 1,000 XP a level.
+- **Weeks (Monday to Sunday, from Dec 7, 2026):** 4 or more workout days add one week to the kill streak and give 250 XP × the streak, up to 5. Fewer resets the streak and costs one level per missed workout, never below level 1 of the current prestige. A week is judged once Sunday is over.
+- The logic lives in `src/level.js`.
+
 ## Routines (scheduled notifications)
 
 `public.routines` holds fixed-time notifications on chosen weekdays. When one is tapped, `open_url` opens, for example Apple Maps directions.

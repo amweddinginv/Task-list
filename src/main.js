@@ -3,6 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY, VAPID_PUBLIC_KEY, FILES_BUCKET } from './co
 import { initCalendar } from './calendar.js';
 import { initMood } from './mood.js';
 import { initNotes } from './notes.js';
+import { initLevel } from './level.js';
 
 const ICON = {
   check:'<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>',
@@ -1302,6 +1303,7 @@ document.addEventListener('touchmove', e => { if(e.touches && e.touches.length >
 // ---------- tabs ----------
 const cal = initCalendar({ sb, $, esc, flash, info: (m) => info(m), getUser: () => user });
 const moodTab = initMood({ sb, $, esc, flash, getUser: () => user });
+const levelUi = initLevel({ sb, $, esc, flash, getUser: () => user });
 let openEventId = new URLSearchParams(location.search).get('event');
 let openMoodDay = new URLSearchParams(location.search).get('mood');
 let tab = localStorage.getItem('tab') || 'tasks';
@@ -1407,10 +1409,10 @@ async function showSignedIn(u){
   if(recovering){ $('#auth').hidden = false; $('#app').hidden = true; $('#calView').hidden = true; $('#moodView').hidden = true; $('#tabbar').hidden = true; return; }
   $('#auth').hidden = !!u; $('#tabbar').hidden = !u;
   if(u) applyTab(); else { $('#app').hidden = true; $('#calView').hidden = true; $('#moodView').hidden = true; }
-  if(u && was !== u.id){ startData(); refreshBell(); loadSettings(); cal.start(); moodTab.start(); if(openMoodDay){ setTab('mood'); moodTab.open(openMoodDay); openMoodDay = null; history.replaceState(null, '', '/'); } if(openEventId){ setTab('cal'); cal.openEvent(openEventId); openEventId = null; history.replaceState(null, '', '/'); } }
+  if(u && was !== u.id){ startData(); refreshBell(); loadSettings(); cal.start(); moodTab.start(); levelUi.start(); if(openMoodDay){ setTab('mood'); moodTab.open(openMoodDay); openMoodDay = null; history.replaceState(null, '', '/'); } if(openEventId){ setTab('cal'); cal.openEvent(openEventId); openEventId = null; history.replaceState(null, '', '/'); } }
   if(!u){
     if(channel){ sb.removeChannel(channel); channel = null; }
-    cal.stop(); moodTab.stop();
+    cal.stop(); moodTab.stop(); levelUi.stop();
     tasks = new Map(); selected = null; loaded = false;
     $('#loginForm').hidden = false; $('#newPassForm').hidden = true; $('#password').value = '';
   }
