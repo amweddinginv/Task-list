@@ -6,8 +6,21 @@
 //   is lost per missed workout, never below level 1 of the current prestige.
 //   Levels 1-55 per prestige (level n to n+1 costs 300 + 20(n-1) XP), prestige 1-10, then Prestige Master,
 //   1000 XP per level up to 1000.
+//   Bonuses (public.recovery_logs), once each per day: +50 XP for training at Movati, +25 XP for a sauna, +25 XP for a cold shower.
+//   Recovery days don't count toward the 4 workouts.
+//   Multiplier on a week's set XP = streak snowball x week bonus.
+//     Snowball: 1 + 0.1 per week already in the kill streak, up to x2.5 (15 weeks). A missed week resets it to x1.
+//   Extra-day rewards, paid live, shrinking like real muscle gains do (more weekly volume helps, with diminishing returns):
+//     +250 XP for a 5th workout day, +150 for a 6th, +50 for a 7th.
+//     Week bonus: x1.25 at 4 workout days, x1.4 at 5, x1.5 at 6 or 7 (applies live, as soon as it is reached).
 
 export const RULES_START = '2026-12-07';
+export const RECOVERY_XP = { movati: 50, sauna: 25, cold_shower: 25 };
+export const weekBonus = days => days >= 6 ? 1.5 : days >= 5 ? 1.4 : days >= WEEK_GOAL ? 1.25 : 1;
+const EXTRA = [250, 150, 50];                         // 5th, 6th, 7th workout day
+export const extraDayXp = days => EXTRA.slice(0, Math.max(0, Math.min(days, 7) - 4)).reduce((a, b) => a + b, 0);
+export const snowball = streak => Math.min(2.5, 1 + 0.1 * streak);
+export const multiplierFor = (days, streak) => weekBonus(days) * snowball(streak);
 const MAXL = 55, MAXP = 10, MASTER = 1000, MXP = 1000, WEEK_GOAL = 4;
 export const MUSCLES = ['Shoulders', 'Back', 'Chest', 'Arms', 'Legs', 'Core'];
 const RANKS = [[1, 'Private'], [4, 'Private First Class'], [8, 'Lance Corporal'], [12, 'Corporal'], [16, 'Sergeant'], [20, 'Staff Sergeant'], [24, 'Gunnery Sergeant'], [28, 'Master Sergeant'], [32, 'Second Lieutenant'], [35, 'First Lieutenant'], [38, 'Captain'], [41, 'Major'], [44, 'Lieutenant Colonel'], [47, 'Colonel'], [50, 'Brigadier General'], [52, 'Major General'], [54, 'General'], [55, 'Commander']];
@@ -49,19 +62,25 @@ const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return localDate(d); };
 export const mondayOf = s => { const d = parse(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return localDate(d); };
 
-export function compute(rows, todayStr) {
+export function compute(rows, todayStr, recovery = []) {
   const byDay = new Map();
   for (const r of rows) { if (!byDay.has(r.performed_on)) byDay.set(r.performed_on, []); byDay.get(r.performed_on).push(r); }
   const days = [...byDay.keys()].sort();
+  const recSeen = new Set(), rec = [];
+  for (const x of recovery) { const k = x.performed_on + x.kind; if (RECOVERY_XP[x.kind] && !recSeen.has(k)) { recSeen.add(k); rec.push(x); } }
+  let recoveryWeek = 0;
   const best = {};                                     // exercise -> { load, reps }
   const muscleXp = Object.fromEntries(MUSCLES.map(m => [m, 0]));
   let total = 0, streak = 0, records = 0;
   const history = [];                                  // judged weeks, newest last
   const thisMon = mondayOf(todayStr);
-  const firstMon = days.length ? mondayOf(days[0] < RULES_START ? days[0] : RULES_START) : mondayOf(RULES_START);
+  const first = [days[0], ...rec.map(x => x.performed_on), RULES_START].filter(Boolean).sort()[0];
+  const firstMon = mondayOf(first);
   for (let mon = firstMon; mon <= thisMon; mon = addDays(mon, 7)) {
     const end = addDays(mon, 6);
     const weekDays = days.filter(d => d >= mon && d <= end);
+    for (const x of rec) if (x.performed_on >= mon && x.performed_on <= end) { total += RECOVERY_XP[x.kind]; if (mon === thisMon) recoveryWeek += RECOVERY_XP[x.kind]; }
+    const mult = multiplierFor(weekDays.length, streak);
     for (const d of weekDays) {
       const sets = byDay.get(d);
       total += 100;
@@ -69,7 +88,7 @@ export function compute(rows, todayStr) {
       for (const s of sets) {
         const load = Number(s.weight_lb) * (s.implements || 1);
         const xp = load * s.reps / 10;
-        total += xp;
+        total += xp * mult;
         if (muscleXp[s.muscle] !== undefined) muscleXp[s.muscle] += xp;
         const b = dayBest[s.exercise];
         if (!b || load > b.load || (load === b.load && s.reps > b.reps)) dayBest[s.exercise] = { load, reps: s.reps };
@@ -80,6 +99,7 @@ export function compute(rows, todayStr) {
         if (!prev || b.load > prev.load || (b.load === prev.load && b.reps > prev.reps)) best[ex] = b;
       }
     }
+    total += extraDayXp(weekDays.length);
     if (mon < RULES_START || mon >= thisMon) continue; // not judged: before the rules, or still running
     if (weekDays.length >= WEEK_GOAL) {
       streak++;
@@ -95,7 +115,7 @@ export function compute(rows, todayStr) {
     }
   }
   const weekCount = days.filter(d => d >= thisMon).length;
-  return { total: Math.round(total), state: place(total), streak, records, muscleXp, weekCount, judged: thisMon >= RULES_START, history };
+  return { total: Math.round(total), state: place(total), streak, records, muscleXp, weekCount, recoveryWeek, multiplier: multiplierFor(weekCount, streak), snow: snowball(streak), weekBonus: weekBonus(weekCount), judged: thisMon >= RULES_START, history };
 }
 
 export function muscleLevel(xp) {
@@ -149,13 +169,13 @@ const flame = '<svg class="lv-flame" viewBox="0 0 12 14" aria-hidden="true"><pat
 // ---------- UI ----------
 export function initLevel({ sb, $, esc, flash, getUser }) {
   const btn = $('#lvlBtn'), pop = $('#lvlPop');
-  let rows = [], channel = null;
+  let rows = [], recovery = [], channel = null;
 
   function title(st) { return st.master ? `Master level ${st.l}` : st.p ? `Prestige ${st.p}, level ${st.l}` : `Level ${st.l}`; }
   function short(st) { return st.master ? `Master ${st.l}` : st.p ? `P${st.p} · ${st.l}` : `Level ${st.l}`; }
 
   function render() {
-    const r = compute(rows, localDate(new Date()));
+    const r = compute(rows, localDate(new Date()), recovery);
     const st = r.state;
     const pct = st.next ? Math.min(100, st.left / st.next * 100) : 100;
     btn.hidden = false;
@@ -164,7 +184,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
     const left = Math.max(0, WEEK_GOAL - r.weekCount);
     const warn = !r.judged ? '' : left
       ? `<p class="lv-warn">${left} more by Sunday or lose ${left} level${left > 1 ? 's' : ''} and your streak</p>`
-      : '<p class="lv-warn ok">Week secured. Streak bonus unlocked</p>';
+      : `<p class="lv-warn ok">Week secured. ${r.weekCount >= 7 ? 'Every day this week: x1.5 and +450 XP' : r.weekCount >= 6 ? 'x1.5 and +400 XP. A 7th day adds +50' : r.weekCount >= 5 ? 'x1.4 and +250 XP. A 6th day gives x1.5 and +150' : 'Week bonus x1.25. A 5th day gives x1.4 and +250 XP'}</p>`;
     const lastWeek = r.history[r.history.length - 1];
     const lastLine = lastWeek && lastWeek.mon === addDays(mondayOf(localDate(new Date())), -7)
       ? (lastWeek.ok ? `Last week: ${lastWeek.days} workouts, +${lastWeek.bonus} XP` : `Last week: ${lastWeek.days} of 4, lost ${lastWeek.lost} level${lastWeek.lost > 1 ? 's' : ''}`) : '';
@@ -175,7 +195,9 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
       <div class="lv-pres" aria-label="Prestige ${st.p} of ${MAXP}">${Array.from({ length: MAXP }, (_, i) => `<i class="${i < st.p ? 'on' : ''}"></i>`).join('')}<i class="m${st.master ? ' on' : ''}"></i></div>
       <div class="lv-row"><span>This week</span><span class="lv-pips">${[0, 1, 2, 3].map(i => `<i class="${i < r.weekCount ? 'on' : ''}"></i>`).join('')}</span></div>
       ${warn}
+      ${r.recoveryWeek ? `<p class="lv-last">Movati, sauna and cold shower bonuses this week: +${r.recoveryWeek} XP</p>` : ''}
       <div class="lv-row lv-ks"><span>Kill streak</span><b>${flame}${r.streak} week${r.streak === 1 ? '' : 's'}</b></div>
+      <div class="lv-row"><span>XP multiplier</span><b class="lv-mult">x${(Math.round(r.multiplier * 100) / 100).toFixed(2)}</b></div>
       ${lastLine ? `<p class="lv-last">${esc(lastLine)}</p>` : ''}
       <div class="lv-mus">${MUSCLES.map(m => { const k = muscleLevel(r.muscleXp[m]); return `<span>${m}</span><span class="lv-mb"><i style="width:${(k.left / k.next * 100).toFixed(1)}%"></i></span><span class="lv-ml">${k.l}</span>`; }).join('')}</div>`;
     const key = 'lvlSeen:' + (getUser() || {}).id;
@@ -191,14 +213,19 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
 
   async function load() {
     const u = getUser(); if (!u) return;
-    const { data, error } = await sb.from('workout_sets').select('performed_on,exercise,muscle,weight_lb,implements,reps').eq('user_id', u.id).order('performed_on').order('created_at');
-    if (error) return;
-    rows = data || [];
+    const [a, b] = await Promise.all([
+      sb.from('workout_sets').select('performed_on,exercise,muscle,weight_lb,implements,reps').eq('user_id', u.id).order('performed_on').order('created_at'),
+      sb.from('recovery_logs').select('performed_on,kind').eq('user_id', u.id).order('performed_on'),
+    ]);
+    if (a.error) return;
+    rows = a.data || [];
+    recovery = b.error ? [] : (b.data || []);
     render();
   }
   function subscribe() {
     const u = getUser(); if (!u || channel) return;
-    channel = sb.channel('workout-live').on('postgres_changes', { event: '*', schema: 'public', table: 'workout_sets', filter: `user_id=eq.${u.id}` }, () => load()).subscribe();
+    channel = sb.channel('workout-live').on('postgres_changes', { event: '*', schema: 'public', table: 'workout_sets', filter: `user_id=eq.${u.id}` }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recovery_logs', filter: `user_id=eq.${u.id}` }, () => load()).subscribe();
   }
   function setOpen(o) {
     pop.hidden = !o; btn.setAttribute('aria-expanded', String(o));
@@ -209,7 +236,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && getUser()) load(); });
 
   return {
-    start() { rows = []; load(); subscribe(); },
+    start() { rows = []; recovery = []; load(); subscribe(); },
     stop() { if (channel) sb.removeChannel(channel); channel = null; rows = []; btn.hidden = true; setOpen(false); },
   };
 }
