@@ -65,6 +65,7 @@ The level button at the top right of the Tasks header turns workouts into a Blac
   - **Snowball:** goes up by 0.1 for each week already in the kill streak, up to x2.5 at 15 weeks. A missed week resets it to x1.
   - **Week bonus:** x1.25 once the week reaches 4 workout days, x1.5 at 5 or more.
   - **Example:** an 8-week streak with 5 workout days gives x1.8 × x1.5 = x2.7.
+- **Extra days:** a 5th workout day in a week gives +250 XP, a 6th +500 and a 7th +750, as soon as each one happens.
 - **Bonuses:** `public.recovery_logs` gives +50 XP for training at Movati, +25 XP for a sauna and +25 XP for a cold shower, once each per day. These don't count toward the 4 workouts.
 - The logic lives in `src/level.js`.
 

@@ -10,11 +10,13 @@
 //   Recovery days don't count toward the 4 workouts.
 //   Multiplier on a week's set XP = streak snowball x week bonus.
 //     Snowball: 1 + 0.1 per week already in the kill streak, up to x2.5 (15 weeks). A missed week resets it to x1.
+//   Extra-day rewards, paid live: +250 XP for a 5th workout day, +500 for a 6th, +750 for a 7th.
 //     Week bonus: x1.25 once the week has 4 workout days, x1.5 at 5 or more (applies live, as soon as it is reached).
 
 export const RULES_START = '2026-12-07';
 export const RECOVERY_XP = { movati: 50, sauna: 25, cold_shower: 25 };
 export const weekBonus = days => days >= 5 ? 1.5 : days >= WEEK_GOAL ? 1.25 : 1;
+export const extraDayXp = days => { let x = 0; for (let n = 5; n <= Math.min(days, 7); n++) x += 250 * (n - 4); return x; };
 export const snowball = streak => Math.min(2.5, 1 + 0.1 * streak);
 export const multiplierFor = (days, streak) => weekBonus(days) * snowball(streak);
 const MAXL = 55, MAXP = 10, MASTER = 1000, MXP = 1000, WEEK_GOAL = 4;
@@ -95,6 +97,7 @@ export function compute(rows, todayStr, recovery = []) {
         if (!prev || b.load > prev.load || (b.load === prev.load && b.reps > prev.reps)) best[ex] = b;
       }
     }
+    total += extraDayXp(weekDays.length);
     if (mon < RULES_START || mon >= thisMon) continue; // not judged: before the rules, or still running
     if (weekDays.length >= WEEK_GOAL) {
       streak++;
@@ -179,7 +182,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
     const left = Math.max(0, WEEK_GOAL - r.weekCount);
     const warn = !r.judged ? '' : left
       ? `<p class="lv-warn">${left} more by Sunday or lose ${left} level${left > 1 ? 's' : ''} and your streak</p>`
-      : `<p class="lv-warn ok">Week secured. ${r.weekBonus >= 1.5 ? 'Week bonus x1.5' : 'Week bonus x1.25, one more day for x1.5'}</p>`;
+      : `<p class="lv-warn ok">Week secured. ${r.weekCount >= 7 ? 'Perfect week: x1.5 and +1,500 XP' : r.weekCount >= 5 ? `x1.5 and +${extraDayXp(r.weekCount).toLocaleString()} XP. Next day: +${(250 * (r.weekCount - 3)).toLocaleString()}` : 'Week bonus x1.25. A 5th day gives x1.5 and +250 XP'}</p>`;
     const lastWeek = r.history[r.history.length - 1];
     const lastLine = lastWeek && lastWeek.mon === addDays(mondayOf(localDate(new Date())), -7)
       ? (lastWeek.ok ? `Last week: ${lastWeek.days} workouts, +${lastWeek.bonus} XP` : `Last week: ${lastWeek.days} of 4, lost ${lastWeek.lost} level${lastWeek.lost > 1 ? 's' : ''}`) : '';
