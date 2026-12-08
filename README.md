@@ -74,6 +74,7 @@ The level button at the top right of the Tasks header turns workouts into a Blac
   - **Diamond** unlocks once every muscle is Gold. It needs overhead press 135×5, 15 pull-ups, incline 70s×10, curl 100×8 plus 20 dips, squat 260×5, or 15 toes-to-bar plus a 3-minute plank.
   - **Dark Matter** needs every muscle on Diamond plus a marathon, logged in `recovery_logs` with kind `marathon` for +5000 XP. It makes the badge glow purple.
   - **Logging:** bodyweight moves log weight 0, and timed holds log seconds as reps.
+- **Loot fund:** `public.loot` holds real money for guilt-free spending. You earn $5 per workout day, $25 per pass earned, $100 per prestige and $50 per Gold camo, and `spend` rows are subtracted. `wish` rows are items locked until a milestone: a best streak in weeks, a prestige, or a number of Gold camos. A wish whose name matches a spend row counts as bought and is hidden.
 - The logic lives in `src/level.js`.
 
 ## Routines (scheduled notifications)

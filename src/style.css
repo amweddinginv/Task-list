@@ -737,3 +737,8 @@ body.nt-mode:has(.nt-note){background:#fff}
 .lv-btn.dm .lv-badge{border-radius:10px;box-shadow:0 0 0 2px #7c3aed,0 0 10px #a855f7;animation:lvDm 3s linear infinite}
 @keyframes lvDm{50%{box-shadow:0 0 0 2px #ec4899,0 0 14px #6366f1}}
 @media (prefers-reduced-motion:reduce){.lv-btn.dm .lv-badge{animation:none}}
+.lv-loot{margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
+.lv-money{color:var(--low);font-variant-numeric:tabular-nums}
+.lv-wish{display:flex;justify-content:space-between;gap:8px;margin:4px 0 0;font-size:12px;color:var(--muted)}
+.lv-wish span:last-child{text-align:right}
+.lv-wish.ok span:last-child{color:var(--low)}

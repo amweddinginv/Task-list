@@ -73,7 +73,7 @@ export function compute(rows, todayStr, recovery = []) {
   let recoveryWeek = 0;
   const best = {};                                     // exercise -> { load, reps }
   const muscleXp = Object.fromEntries(MUSCLES.map(m => [m, 0]));
-  let total = 0, streak = 0, records = 0, passes = 0;
+  let total = 0, streak = 0, records = 0, passes = 0, passesEarned = 0, bestStreak = 0;
   const tierOf = t => { const st = place(t); return st.master ? MAXP + 1 : st.p; };
   let tier = 0;
   const history = [];                                  // judged weeks, newest last
@@ -105,13 +105,14 @@ export function compute(rows, todayStr, recovery = []) {
     }
     total += extraDayXp(weekDays.length);
     const t = tierOf(total);
-    if (t > tier) { passes = Math.min(MAX_PASSES, passes + (t - tier)); tier = t; }
+    if (t > tier) { passes = Math.min(MAX_PASSES, passes + (t - tier)); passesEarned += t - tier; tier = t; }
     if (mon < RULES_START || mon >= thisMon) continue; // not judged: before the rules, or still running
     if (weekDays.length >= WEEK_GOAL) {
       streak++;
       const bonus = 250 * Math.min(streak, 5);
       total += bonus;
-      if (streak % 4 === 0) passes = Math.min(MAX_PASSES, passes + 1);
+      bestStreak = Math.max(bestStreak, streak);
+      if (streak % 4 === 0) { passes = Math.min(MAX_PASSES, passes + 1); passesEarned++; }
       history.push({ mon, days: weekDays.length, ok: true, bonus });
     } else if (passes > 0) {
       passes--;
@@ -124,10 +125,11 @@ export function compute(rows, todayStr, recovery = []) {
       history.push({ mon, days: weekDays.length, ok: false, lost, xpLost: Math.round(before - total) });
     }
     const t2 = tierOf(total);
-    if (t2 > tier) { passes = Math.min(MAX_PASSES, passes + (t2 - tier)); tier = t2; }
+    if (t2 > tier) { passes = Math.min(MAX_PASSES, passes + (t2 - tier)); passesEarned += t2 - tier; tier = t2; }
   }
   const weekCount = days.filter(d => d >= thisMon).length;
-  return { total: Math.round(total), state: place(total), streak, records, passes, muscleXp, weekCount, recoveryWeek, multiplier: multiplierFor(weekCount, streak), snow: snowball(streak), weekBonus: weekBonus(weekCount), judged: thisMon >= RULES_START, history };
+  const fundDays = days.filter(d => d >= RULES_START).length;
+  return { total: Math.round(total), state: place(total), streak, bestStreak, tier, passesEarned, fundDays, records, passes, muscleXp, weekCount, recoveryWeek, multiplier: multiplierFor(weekCount, streak), snow: snowball(streak), weekBonus: weekBonus(weekCount), judged: thisMon >= RULES_START, history };
 }
 
 // ---------- camos (per muscle, like weapon camos) ----------
@@ -217,10 +219,28 @@ export function badge(st) {
 }
 const flame = '<svg class="lv-flame" viewBox="0 0 12 14" aria-hidden="true"><path d="M6 0c1 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8Z"/></svg>';
 
+// ---------- loot fund (public.loot) ----------
+// Earned: $5 per workout day from RULES_START, $25 per pass earned, $100 per prestige reached, $50 per Gold camo.
+// Spend rows are subtracted. Wish rows unlock at a milestone: best streak (weeks), prestige reached, or Gold camos.
+export const LOOT = { day: 5, pass: 25, prestige: 100, gold: 50 };
+export function lootFund(r, cm, loot) {
+  const golds = MUSCLES.filter(m => ['Gold', 'Diamond'].includes(cm.muscles[m].camo)).length;
+  const earned = r.fundDays * LOOT.day + r.passesEarned * LOOT.pass + r.tier * LOOT.prestige + golds * LOOT.gold;
+  const spent = loot.filter(x => x.kind === 'spend').reduce((a, x) => a + Number(x.amount), 0);
+  const have = { streak: r.bestStreak, prestige: r.tier, gold: golds };
+  const wishes = loot.filter(x => x.kind === 'wish').map(w => {
+    const unlocked = !w.unlock_type || have[w.unlock_type] >= w.unlock_value;
+    const need = w.unlock_type === 'streak' ? `${w.unlock_value}-week streak` : w.unlock_type === 'prestige' ? `Prestige ${w.unlock_value}` : w.unlock_type === 'gold' ? `${w.unlock_value} Gold camo${w.unlock_value > 1 ? 's' : ''}` : '';
+    return { ...w, unlocked, need };
+  });
+  return { earned, spent, balance: earned - spent, wishes };
+}
+const money = n => '$' + Number(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
 // ---------- UI ----------
 export function initLevel({ sb, $, esc, flash, getUser }) {
   const btn = $('#lvlBtn'), pop = $('#lvlPop');
-  let rows = [], recovery = [], channel = null, openM = null;
+  let rows = [], recovery = [], loot = [], channel = null, openM = null;
 
   function title(st) { return st.master ? `Master level ${st.l}` : st.p ? `Prestige ${st.p}, level ${st.l}` : `Level ${st.l}`; }
   function short(st) { return st.master ? `Master ${st.l}` : st.p ? `P${st.p} · ${st.l}` : `Level ${st.l}`; }
@@ -231,6 +251,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
     const pct = st.next ? Math.min(100, st.left / st.next * 100) : 100;
     btn.hidden = false;
     const cm = camos(rows, recovery);
+    const lf = lootFund(r, cm, loot);
     btn.classList.toggle('dm', cm.darkMatter);
     btn.innerHTML = `<span class="lv-badge">${badge(st)}</span><span class="lv-cw"><small>${short(st)}</small><span class="lv-mini"><i style="width:${pct.toFixed(1)}%"></i></span></span>`;
     btn.setAttribute('aria-label', `${title(st)}, ${st.master ? 'Prestige Master' : rankOf(st.l)}. Show workout stats`);
@@ -254,7 +275,8 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
       <div class="lv-row"><span>XP multiplier</span><b class="lv-mult">x${(Math.round(r.multiplier * 100) / 100).toFixed(2)}</b></div>
       ${lastLine ? `<p class="lv-last">${esc(lastLine)}</p>` : ''}
       <div class="lv-mus">${MUSCLES.map(m => { const k = muscleLevel(r.muscleXp[m]), c = cm.muscles[m]; const tip = `${c.camo ? c.camo + ' camo' : 'No camo yet'}${c.next ? `. Next, ${c.next.name}: ${c.next.txt}` : ''}`; return `<button type="button" class="lv-mn" data-m="${m}" aria-expanded="${openM === m}"><i class="cam ${c.camo ? 'c-' + c.camo.toLowerCase() : ''}" aria-hidden="true"></i>${m}</button><span class="lv-mb"><i style="width:${(k.left / k.next * 100).toFixed(1)}%"></i></span><span class="lv-ml">${k.l}</span>${openM === m ? `<p class="lv-tip">${esc(tip)}</p>` : ''}`; }).join('')}</div>
-      ${cm.darkMatter ? '<p class="lv-dm">Dark Matter unlocked</p>' : cm.allDiamond ? '<p class="lv-last">Every muscle is Diamond. Finish a marathon for Dark Matter</p>' : ''}`;
+      ${cm.darkMatter ? '<p class="lv-dm">Dark Matter unlocked</p>' : cm.allDiamond ? '<p class="lv-last">Every muscle is Diamond. Finish a marathon for Dark Matter</p>' : ''}
+      <div class="lv-loot"><div class="lv-row"><span>Loot fund</span><b class="lv-money">${money(lf.balance)}</b></div>${lf.wishes.filter(w => !w.bought).slice(0, 3).map(w => `<p class="lv-wish ${w.unlocked ? 'ok' : ''}"><span>${esc(w.item)} · ${money(w.amount)}</span><span>${w.unlocked ? (lf.balance >= w.amount ? 'Unlocked' : `Unlocked, ${money(w.amount - lf.balance)} to go`) : 'Locked: ' + esc(w.need)}</span></p>`).join('')}</div>`;
     const key = 'lvlSeen:' + (getUser() || {}).id;
     const now = `${st.master ? 'M' : st.p}:${st.l}`;
     let seen = null; try { seen = localStorage.getItem(key); } catch (e) { /* private mode */ }
@@ -268,19 +290,24 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
 
   async function load() {
     const u = getUser(); if (!u) return;
-    const [a, b] = await Promise.all([
+    const [a, b, c] = await Promise.all([
       sb.from('workout_sets').select('performed_on,exercise,muscle,weight_lb,implements,reps').eq('user_id', u.id).order('performed_on').order('created_at'),
       sb.from('recovery_logs').select('performed_on,kind').eq('user_id', u.id).order('performed_on'),
+      sb.from('loot').select('kind,item,amount,unlock_type,unlock_value,happened_on').eq('user_id', u.id).order('created_at'),
     ]);
     if (a.error) return;
     rows = a.data || [];
     recovery = b.error ? [] : (b.data || []);
+    loot = c.error ? [] : (c.data || []);
+    const bought = new Set(loot.filter(x => x.kind === 'spend').map(x => x.item.toLowerCase()));
+    loot = loot.map(x => x.kind === 'wish' ? { ...x, bought: bought.has(x.item.toLowerCase()) } : x);
     render();
   }
   function subscribe() {
     const u = getUser(); if (!u || channel) return;
     channel = sb.channel('workout-live').on('postgres_changes', { event: '*', schema: 'public', table: 'workout_sets', filter: `user_id=eq.${u.id}` }, () => load())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recovery_logs', filter: `user_id=eq.${u.id}` }, () => load()).subscribe();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recovery_logs', filter: `user_id=eq.${u.id}` }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'loot', filter: `user_id=eq.${u.id}` }, () => load()).subscribe();
   }
   function setOpen(o) {
     pop.hidden = !o; btn.setAttribute('aria-expanded', String(o));
@@ -292,7 +319,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && getUser()) load(); });
 
   return {
-    start() { rows = []; recovery = []; load(); subscribe(); },
+    start() { rows = []; recovery = []; loot = []; load(); subscribe(); },
     stop() { if (channel) sb.removeChannel(channel); channel = null; rows = []; btn.hidden = true; setOpen(false); },
   };
 }
