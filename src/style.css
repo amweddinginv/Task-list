@@ -723,3 +723,4 @@ body.nt-mode:has(.nt-note){background:#fff}
 .lv-mb{height:6px;border-radius:3px;background:var(--border);overflow:hidden}
 .lv-mb i{background:#34c38f}
 .lv-ml{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.lv-mult{color:#f5b62b;font-variant-numeric:tabular-nums}
