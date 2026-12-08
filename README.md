@@ -60,7 +60,8 @@ The level button at the top right of the Tasks header turns workouts into a Blac
 
 - **XP:** weight × implements × reps ÷ 10 per set, 100 per workout day, 50 per exercise record per day.
 - **Levels:** 1 to 55 (level n to n+1 costs 300 + 20(n−1) XP), then Prestige 1 to 10, then Prestige Master up to level 1,000 at 1,000 XP a level.
-- **Weeks (Monday to Sunday, from Dec 7, 2026):** 4 or more workout days add one week to the kill streak and give 250 XP × the streak, up to 5. Fewer resets the streak and costs one level per missed workout, never below level 1 of the current prestige. A week is judged once Sunday is over.
+- **Weeks (Monday to Sunday, from Dec 7, 2026):** 4 or more workout days add one week to the kill streak and give 250 XP × the streak, up to 5. Fewer uses a pass if you have one, so the week costs nothing. Without a pass, the streak resets and you lose two levels per missed workout, never below level 1 of the current prestige. A week is judged once Sunday is over.
+- **Passes:** you earn one for every 4 weeks in a row of the kill streak, and one for each prestige reached. You can hold at most 2.
 - **Multiplier:** a week's set XP is multiplied by the streak snowball times the week bonus.
   - **Snowball:** goes up by 0.1 for each week already in the kill streak, up to x2.5 at 15 weeks. A missed week resets it to x1.
   - **Week bonus:** x1.25 at 4 workout days, x1.4 at 5, and x1.5 at 6 or 7.
