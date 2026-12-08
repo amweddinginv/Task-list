@@ -719,9 +719,21 @@ body.nt-mode:has(.nt-note){background:#fff}
 .lv-ks b{color:#f0932b;display:flex;align-items:center;gap:4px}
 .lv-flame{width:11px;height:13px;fill:currentColor}
 .lv-last{margin:0 0 4px;font-size:12px;color:var(--muted)}
-.lv-mus{display:grid;grid-template-columns:5.4em minmax(0,1fr) 2em;gap:8px;align-items:center;font-size:13px;margin-top:12px}
+.lv-mus{display:grid;grid-template-columns:6.8em minmax(0,1fr) 2em;gap:8px;align-items:center;font-size:13px;margin-top:12px}
 .lv-mb{height:6px;border-radius:3px;background:var(--border);overflow:hidden}
 .lv-mb i{background:#34c38f}
 .lv-ml{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
 .lv-mult{color:#f5b62b;font-variant-numeric:tabular-nums}
 .lv-pass{display:flex;gap:5px}.lv-pass i{width:20px;height:12px;border-radius:3px;border:2px solid var(--faint)}.lv-pass i.on{background:#60a5fa;border-color:#60a5fa}
+.lv-mus .lv-mn{display:flex;align-items:center;gap:6px;font:inherit;color:inherit;text-align:left;padding:0;min-height:22px}
+.lv-tip{grid-column:1/-1;margin:-4px 0 4px;font-size:12px;color:var(--muted)}
+.cam{width:12px;height:12px;border-radius:3px;border:1px solid var(--faint);flex:none}
+.cam.c-woodland{border:0;background:radial-gradient(circle at 30% 30%,#4b5d2e 0 30%,transparent 31%),radial-gradient(circle at 70% 70%,#2f2416 0 30%,transparent 31%),#6b7a3c}
+.cam.c-desert{border:0;background:radial-gradient(circle at 30% 60%,#a3865a 0 28%,transparent 29%),#d6bf8c}
+.cam.c-urban{border:0;background:linear-gradient(90deg,#9aa0a6 0 50%,#5f6368 50%),#9aa0a6;background-size:6px 6px}
+.cam.c-gold{border:0;background:linear-gradient(135deg,#fff1a8,#e0a800 55%,#a67600)}
+.cam.c-diamond{border:0;background:conic-gradient(from 45deg,#e0f7ff,#7dd3fc,#ffffff,#a5b4fc,#e0f7ff)}
+.lv-dm{margin:10px 0 0;font-size:13px;font-weight:700;background:linear-gradient(90deg,#a855f7,#ec4899,#6366f1);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lv-btn.dm .lv-badge{border-radius:10px;box-shadow:0 0 0 2px #7c3aed,0 0 10px #a855f7;animation:lvDm 3s linear infinite}
+@keyframes lvDm{50%{box-shadow:0 0 0 2px #ec4899,0 0 14px #6366f1}}
+@media (prefers-reduced-motion:reduce){.lv-btn.dm .lv-badge{animation:none}}
