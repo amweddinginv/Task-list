@@ -724,3 +724,4 @@ body.nt-mode:has(.nt-note){background:#fff}
 .lv-mb i{background:#34c38f}
 .lv-ml{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
 .lv-mult{color:#f5b62b;font-variant-numeric:tabular-nums}
+.lv-pass{display:flex;gap:5px}.lv-pass i{width:20px;height:12px;border-radius:3px;border:2px solid var(--faint)}.lv-pass i.on{background:#60a5fa;border-color:#60a5fa}

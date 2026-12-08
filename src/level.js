@@ -2,8 +2,10 @@
 // XP rules (also stored as the table comment):
 //   set XP = weight_lb * implements * reps / 10, +100 per workout day, +50 per exercise record per day.
 //   Weeks run Monday to Sunday, judged once Sunday is over, starting with the week of RULES_START.
-//   4+ workout days: kill streak +1 and 250 XP * min(streak, 5). Fewer: streak resets to 0 and one level
-//   is lost per missed workout, never below level 1 of the current prestige.
+//   4+ workout days: kill streak +1 and 250 XP * min(streak, 5). Fewer: if a pass is held, it is used
+//   automatically and the week costs nothing (streak and multiplier kept, no streak bonus). Otherwise the
+//   streak resets to 0 and two levels are lost per missed workout, never below level 1 of the current prestige.
+//   Passes: one for every 4 weeks in a row of the kill streak, and one for each prestige reached. Hold at most 2.
 //   Levels 1-55 per prestige (level n to n+1 costs 300 + 20(n-1) XP), prestige 1-10, then Prestige Master,
 //   1000 XP per level up to 1000.
 //   Bonuses (public.recovery_logs), once each per day: +50 XP for training at Movati, +25 XP for a sauna, +25 XP for a cold shower.
@@ -21,7 +23,7 @@ const EXTRA = [250, 150, 50];                         // 5th, 6th, 7th workout d
 export const extraDayXp = days => EXTRA.slice(0, Math.max(0, Math.min(days, 7) - 4)).reduce((a, b) => a + b, 0);
 export const snowball = streak => Math.min(2.5, 1 + 0.1 * streak);
 export const multiplierFor = (days, streak) => weekBonus(days) * snowball(streak);
-const MAXL = 55, MAXP = 10, MASTER = 1000, MXP = 1000, WEEK_GOAL = 4;
+const MAXL = 55, MAXP = 10, MASTER = 1000, MXP = 1000, WEEK_GOAL = 4, LEVELS_PER_MISS = 2, MAX_PASSES = 2;
 export const MUSCLES = ['Shoulders', 'Back', 'Chest', 'Arms', 'Legs', 'Core'];
 const RANKS = [[1, 'Private'], [4, 'Private First Class'], [8, 'Lance Corporal'], [12, 'Corporal'], [16, 'Sergeant'], [20, 'Staff Sergeant'], [24, 'Gunnery Sergeant'], [28, 'Master Sergeant'], [32, 'Second Lieutenant'], [35, 'First Lieutenant'], [38, 'Captain'], [41, 'Major'], [44, 'Lieutenant Colonel'], [47, 'Colonel'], [50, 'Brigadier General'], [52, 'Major General'], [54, 'General'], [55, 'Commander']];
 const rankOf = l => RANKS.filter(r => l >= r[0]).pop()[1];
@@ -71,7 +73,9 @@ export function compute(rows, todayStr, recovery = []) {
   let recoveryWeek = 0;
   const best = {};                                     // exercise -> { load, reps }
   const muscleXp = Object.fromEntries(MUSCLES.map(m => [m, 0]));
-  let total = 0, streak = 0, records = 0;
+  let total = 0, streak = 0, records = 0, passes = 0;
+  const tierOf = t => { const st = place(t); return st.master ? MAXP + 1 : st.p; };
+  let tier = 0;
   const history = [];                                  // judged weeks, newest last
   const thisMon = mondayOf(todayStr);
   const first = [days[0], ...rec.map(x => x.performed_on), RULES_START].filter(Boolean).sort()[0];
@@ -100,22 +104,30 @@ export function compute(rows, todayStr, recovery = []) {
       }
     }
     total += extraDayXp(weekDays.length);
+    const t = tierOf(total);
+    if (t > tier) { passes = Math.min(MAX_PASSES, passes + (t - tier)); tier = t; }
     if (mon < RULES_START || mon >= thisMon) continue; // not judged: before the rules, or still running
     if (weekDays.length >= WEEK_GOAL) {
       streak++;
       const bonus = 250 * Math.min(streak, 5);
       total += bonus;
+      if (streak % 4 === 0) passes = Math.min(MAX_PASSES, passes + 1);
       history.push({ mon, days: weekDays.length, ok: true, bonus });
+    } else if (passes > 0) {
+      passes--;
+      history.push({ mon, days: weekDays.length, ok: false, passUsed: true });
     } else {
-      const lost = WEEK_GOAL - weekDays.length;
+      const lost = (WEEK_GOAL - weekDays.length) * LEVELS_PER_MISS;
       const before = total;
       total = loseLevels(total, lost);
       streak = 0;
       history.push({ mon, days: weekDays.length, ok: false, lost, xpLost: Math.round(before - total) });
     }
+    const t2 = tierOf(total);
+    if (t2 > tier) { passes = Math.min(MAX_PASSES, passes + (t2 - tier)); tier = t2; }
   }
   const weekCount = days.filter(d => d >= thisMon).length;
-  return { total: Math.round(total), state: place(total), streak, records, muscleXp, weekCount, recoveryWeek, multiplier: multiplierFor(weekCount, streak), snow: snowball(streak), weekBonus: weekBonus(weekCount), judged: thisMon >= RULES_START, history };
+  return { total: Math.round(total), state: place(total), streak, records, passes, muscleXp, weekCount, recoveryWeek, multiplier: multiplierFor(weekCount, streak), snow: snowball(streak), weekBonus: weekBonus(weekCount), judged: thisMon >= RULES_START, history };
 }
 
 export function muscleLevel(xp) {
@@ -183,11 +195,11 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
     btn.setAttribute('aria-label', `${title(st)}, ${st.master ? 'Prestige Master' : rankOf(st.l)}. Show workout stats`);
     const left = Math.max(0, WEEK_GOAL - r.weekCount);
     const warn = !r.judged ? '' : left
-      ? `<p class="lv-warn">${left} more by Sunday or lose ${left} level${left > 1 ? 's' : ''} and your streak</p>`
+      ? (r.passes ? `<p class="lv-warn">${left} more by Sunday or a pass gets used</p>` : `<p class="lv-warn">${left} more by Sunday or lose ${left * LEVELS_PER_MISS} levels and your streak</p>`)
       : `<p class="lv-warn ok">Week secured. ${r.weekCount >= 7 ? 'Every day this week: x1.5 and +450 XP' : r.weekCount >= 6 ? 'x1.5 and +400 XP. A 7th day adds +50' : r.weekCount >= 5 ? 'x1.4 and +250 XP. A 6th day gives x1.5 and +150' : 'Week bonus x1.25. A 5th day gives x1.4 and +250 XP'}</p>`;
     const lastWeek = r.history[r.history.length - 1];
     const lastLine = lastWeek && lastWeek.mon === addDays(mondayOf(localDate(new Date())), -7)
-      ? (lastWeek.ok ? `Last week: ${lastWeek.days} workouts, +${lastWeek.bonus} XP` : `Last week: ${lastWeek.days} of 4, lost ${lastWeek.lost} level${lastWeek.lost > 1 ? 's' : ''}`) : '';
+      ? (lastWeek.ok ? `Last week: ${lastWeek.days} workouts, +${lastWeek.bonus} XP` : lastWeek.passUsed ? `Last week: ${lastWeek.days} of 4, a pass saved your streak` : `Last week: ${lastWeek.days} of 4, lost ${lastWeek.lost} levels`) : '';
     pop.innerHTML = `
       <div class="lv-top"><span class="lv-badge big">${badge(st)}</span><div><b>${title(st)}</b><span>${st.master ? 'Prestige Master' : (st.p ? `Prestige ${st.p} · ` : '') + rankOf(st.l)}</span></div></div>
       <div class="lv-xp"><i style="width:${pct.toFixed(1)}%"></i></div>
@@ -197,6 +209,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
       ${warn}
       ${r.recoveryWeek ? `<p class="lv-last">Movati, sauna and cold shower bonuses this week: +${r.recoveryWeek} XP</p>` : ''}
       <div class="lv-row lv-ks"><span>Kill streak</span><b>${flame}${r.streak} week${r.streak === 1 ? '' : 's'}</b></div>
+      <div class="lv-row"><span>Passes</span><span class="lv-pass" aria-label="${r.passes} of ${MAX_PASSES} passes">${Array.from({ length: MAX_PASSES }, (_, i) => `<i class="${i < r.passes ? 'on' : ''}"></i>`).join('')}</span></div>
       <div class="lv-row"><span>XP multiplier</span><b class="lv-mult">x${(Math.round(r.multiplier * 100) / 100).toFixed(2)}</b></div>
       ${lastLine ? `<p class="lv-last">${esc(lastLine)}</p>` : ''}
       <div class="lv-mus">${MUSCLES.map(m => { const k = muscleLevel(r.muscleXp[m]); return `<span>${m}</span><span class="lv-mb"><i style="width:${(k.left / k.next * 100).toFixed(1)}%"></i></span><span class="lv-ml">${k.l}</span>`; }).join('')}</div>`;
