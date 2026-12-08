@@ -8,9 +8,11 @@
 //   1000 XP per level up to 1000.
 //   Bonuses (public.recovery_logs), once each per day: +50 XP for training at Movati, +25 XP for a sauna, +25 XP for a cold shower.
 //   Recovery days don't count toward the 4 workouts.
+//   Weekly multiplier on that week's set XP: x1.25 at 4 workout days, x1.5 at 5 or more (applies live, as soon as it is reached).
 
 export const RULES_START = '2026-12-07';
 export const RECOVERY_XP = { movati: 50, sauna: 25, cold_shower: 25 };
+export const multiplierFor = days => days >= 5 ? 1.5 : days >= WEEK_GOAL ? 1.25 : 1;
 const MAXL = 55, MAXP = 10, MASTER = 1000, MXP = 1000, WEEK_GOAL = 4;
 export const MUSCLES = ['Shoulders', 'Back', 'Chest', 'Arms', 'Legs', 'Core'];
 const RANKS = [[1, 'Private'], [4, 'Private First Class'], [8, 'Lance Corporal'], [12, 'Corporal'], [16, 'Sergeant'], [20, 'Staff Sergeant'], [24, 'Gunnery Sergeant'], [28, 'Master Sergeant'], [32, 'Second Lieutenant'], [35, 'First Lieutenant'], [38, 'Captain'], [41, 'Major'], [44, 'Lieutenant Colonel'], [47, 'Colonel'], [50, 'Brigadier General'], [52, 'Major General'], [54, 'General'], [55, 'Commander']];
@@ -70,6 +72,7 @@ export function compute(rows, todayStr, recovery = []) {
     const end = addDays(mon, 6);
     const weekDays = days.filter(d => d >= mon && d <= end);
     for (const x of rec) if (x.performed_on >= mon && x.performed_on <= end) { total += RECOVERY_XP[x.kind]; if (mon === thisMon) recoveryWeek += RECOVERY_XP[x.kind]; }
+    const mult = multiplierFor(weekDays.length);
     for (const d of weekDays) {
       const sets = byDay.get(d);
       total += 100;
@@ -77,7 +80,7 @@ export function compute(rows, todayStr, recovery = []) {
       for (const s of sets) {
         const load = Number(s.weight_lb) * (s.implements || 1);
         const xp = load * s.reps / 10;
-        total += xp;
+        total += xp * mult;
         if (muscleXp[s.muscle] !== undefined) muscleXp[s.muscle] += xp;
         const b = dayBest[s.exercise];
         if (!b || load > b.load || (load === b.load && s.reps > b.reps)) dayBest[s.exercise] = { load, reps: s.reps };
@@ -103,7 +106,7 @@ export function compute(rows, todayStr, recovery = []) {
     }
   }
   const weekCount = days.filter(d => d >= thisMon).length;
-  return { total: Math.round(total), state: place(total), streak, records, muscleXp, weekCount, recoveryWeek, judged: thisMon >= RULES_START, history };
+  return { total: Math.round(total), state: place(total), streak, records, muscleXp, weekCount, recoveryWeek, multiplier: multiplierFor(weekCount), judged: thisMon >= RULES_START, history };
 }
 
 export function muscleLevel(xp) {
@@ -172,7 +175,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
     const left = Math.max(0, WEEK_GOAL - r.weekCount);
     const warn = !r.judged ? '' : left
       ? `<p class="lv-warn">${left} more by Sunday or lose ${left} level${left > 1 ? 's' : ''} and your streak</p>`
-      : '<p class="lv-warn ok">Week secured. Streak bonus unlocked</p>';
+      : `<p class="lv-warn ok">Week secured. ${r.multiplier >= 1.5 ? 'x1.5 XP on every set this week' : 'x1.25 XP on every set this week. One more day for x1.5'}</p>`;
     const lastWeek = r.history[r.history.length - 1];
     const lastLine = lastWeek && lastWeek.mon === addDays(mondayOf(localDate(new Date())), -7)
       ? (lastWeek.ok ? `Last week: ${lastWeek.days} workouts, +${lastWeek.bonus} XP` : `Last week: ${lastWeek.days} of 4, lost ${lastWeek.lost} level${lastWeek.lost > 1 ? 's' : ''}`) : '';
