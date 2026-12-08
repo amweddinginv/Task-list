@@ -68,6 +68,12 @@ The level button at the top right of the Tasks header turns workouts into a Blac
   - **Example:** an 8-week streak with 5 workout days gives x1.8 × x1.5 = x2.7.
 - **Extra days:** a 5th workout day in a week gives +250 XP, a 6th +150 and a 7th +50, as soon as each one happens. The rewards shrink because each extra training day adds less muscle than the one before.
 - **Bonuses:** `public.recovery_logs` gives +50 XP for training at Movati, +25 XP for a sauna and +25 XP for a cold shower, once each per day. These don't count toward the 4 workouts.
+- **Camos (per muscle, like weapon camos):**
+  - **Woodland, Desert and Urban** unlock at 25, 100 and 250 sets for that muscle.
+  - **Gold** needs a strength target: overhead press 95×8, 8 pull-ups, incline dumbbell 50s×10, curl 70×8, squat 175×5, or 10 hanging leg raises.
+  - **Diamond** unlocks once every muscle is Gold. It needs overhead press 135×5, 15 pull-ups, incline 70s×10, curl 100×8 plus 20 dips, squat 260×5, or 15 toes-to-bar plus a 3-minute plank.
+  - **Dark Matter** needs every muscle on Diamond plus a marathon, logged in `recovery_logs` with kind `marathon` for +5000 XP. It makes the badge glow purple.
+  - **Logging:** bodyweight moves log weight 0, and timed holds log seconds as reps.
 - The logic lives in `src/level.js`.
 
 ## Routines (scheduled notifications)

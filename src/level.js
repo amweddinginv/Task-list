@@ -17,7 +17,7 @@
 //     Week bonus: x1.25 at 4 workout days, x1.4 at 5, x1.5 at 6 or 7 (applies live, as soon as it is reached).
 
 export const RULES_START = '2026-12-07';
-export const RECOVERY_XP = { movati: 50, sauna: 25, cold_shower: 25 };
+export const RECOVERY_XP = { movati: 50, sauna: 25, cold_shower: 25, marathon: 5000 };
 export const weekBonus = days => days >= 6 ? 1.5 : days >= 5 ? 1.4 : days >= WEEK_GOAL ? 1.25 : 1;
 const EXTRA = [250, 150, 50];                         // 5th, 6th, 7th workout day
 export const extraDayXp = days => EXTRA.slice(0, Math.max(0, Math.min(days, 7) - 4)).reduce((a, b) => a + b, 0);
@@ -130,6 +130,45 @@ export function compute(rows, todayStr, recovery = []) {
   return { total: Math.round(total), state: place(total), streak, records, passes, muscleXp, weekCount, recoveryWeek, multiplier: multiplierFor(weekCount, streak), snow: snowball(streak), weekBonus: weekBonus(weekCount), judged: thisMon >= RULES_START, history };
 }
 
+// ---------- camos (per muscle, like weapon camos) ----------
+// Woodland, Desert, Urban: total sets logged for the muscle. Gold: a strength target.
+// Diamond: the muscle's diamond challenge, unlocked once every muscle is Gold.
+// Dark Matter: every muscle Diamond plus a logged marathon (recovery_logs kind 'marathon').
+// A challenge is met by one set ever: exercise name matches, load (weight_lb * implements) and reps reach the target.
+// Bodyweight moves log weight 0; timed holds log seconds as reps.
+export const CAMO_SETS = [['Woodland', 25], ['Desert', 100], ['Urban', 250]];
+export const CAMOS = {
+  Shoulders: { gold: [{ m: /overhead press/i, load: 95, reps: 8, txt: 'Overhead press 95 lb × 8' }], diamond: [{ m: /overhead press/i, load: 135, reps: 5, txt: 'Overhead press 135 lb × 5' }] },
+  Back: { gold: [{ m: /pull-?ups?/i, load: 0, reps: 8, txt: '8 strict pull-ups' }], diamond: [{ m: /pull-?ups?/i, load: 0, reps: 15, txt: '15 strict pull-ups' }] },
+  Chest: { gold: [{ m: /incline.*dumbbell|dumbbell.*incline/i, load: 100, reps: 10, txt: 'Incline dumbbell press, 50s × 10' }], diamond: [{ m: /incline.*dumbbell|dumbbell.*incline/i, load: 140, reps: 10, txt: 'Incline dumbbell press, 70s × 10' }] },
+  Arms: { gold: [{ m: /curl/i, load: 70, reps: 8, txt: 'Curl 70 lb × 8' }], diamond: [{ m: /curl/i, load: 100, reps: 8, txt: 'Curl 100 lb × 8' }, { m: /\bdips?\b/i, load: 0, reps: 20, txt: '20 dips' }] },
+  Legs: { gold: [{ m: /squat/i, load: 175, reps: 5, txt: 'Squat 175 lb × 5' }], diamond: [{ m: /squat/i, load: 260, reps: 5, txt: 'Squat 260 lb × 5' }] },
+  Core: { gold: [{ m: /hanging (knee|leg) raise|toes.to.bar/i, load: 0, reps: 10, txt: '10 hanging leg raises' }], diamond: [{ m: /toes.to.bar/i, load: 0, reps: 15, txt: '15 toes-to-bar' }, { m: /plank/i, load: 0, reps: 180, txt: '3-minute plank' }] },
+};
+const met = (rows, c) => rows.some(r => c.m.test(r.exercise) && Number(r.weight_lb) * (r.implements || 1) >= c.load && r.reps >= c.reps);
+export function camos(rows, recovery = []) {
+  const out = {};
+  for (const m of MUSCLES) {
+    const mine = rows.filter(r => r.muscle === m), sets = mine.length;
+    let camo = null, next = null;
+    for (const [name, n] of CAMO_SETS) { if (sets >= n) camo = name; else { next = { name, txt: `${n - sets} more ${m.toLowerCase()} sets` }; break; } }
+    const diamondReady = CAMOS[m].diamond.every(c => met(rows, c));
+    const gold = diamondReady || CAMOS[m].gold.every(c => met(rows, c));
+    out[m] = { camo, next, sets, gold, diamondReady };
+    if (gold && !next) out[m].camo = 'Gold';
+    else if (!next) out[m].next = { name: 'Gold', txt: CAMOS[m].gold.map(c => c.txt).join(' and ') };
+  }
+  const allGold = MUSCLES.every(m => out[m].camo === 'Gold');
+  for (const m of MUSCLES) {
+    if (out[m].camo !== 'Gold') continue;
+    if (allGold && out[m].diamondReady) { out[m].camo = 'Diamond'; out[m].next = null; }
+    else out[m].next = { name: 'Diamond', txt: (allGold ? '' : 'Gold on every muscle, then ') + CAMOS[m].diamond.map(c => c.txt).join(' and ') };
+  }
+  const allDiamond = MUSCLES.every(m => out[m].camo === 'Diamond');
+  const marathon = recovery.some(x => x.kind === 'marathon');
+  return { muscles: out, darkMatter: allDiamond && marathon, allDiamond, marathon };
+}
+
 export function muscleLevel(xp) {
   let l = 1;
   const n = k => Math.round(150 * 1.15 ** (k - 1));
@@ -181,7 +220,7 @@ const flame = '<svg class="lv-flame" viewBox="0 0 12 14" aria-hidden="true"><pat
 // ---------- UI ----------
 export function initLevel({ sb, $, esc, flash, getUser }) {
   const btn = $('#lvlBtn'), pop = $('#lvlPop');
-  let rows = [], recovery = [], channel = null;
+  let rows = [], recovery = [], channel = null, openM = null;
 
   function title(st) { return st.master ? `Master level ${st.l}` : st.p ? `Prestige ${st.p}, level ${st.l}` : `Level ${st.l}`; }
   function short(st) { return st.master ? `Master ${st.l}` : st.p ? `P${st.p} · ${st.l}` : `Level ${st.l}`; }
@@ -191,6 +230,8 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
     const st = r.state;
     const pct = st.next ? Math.min(100, st.left / st.next * 100) : 100;
     btn.hidden = false;
+    const cm = camos(rows, recovery);
+    btn.classList.toggle('dm', cm.darkMatter);
     btn.innerHTML = `<span class="lv-badge">${badge(st)}</span><span class="lv-cw"><small>${short(st)}</small><span class="lv-mini"><i style="width:${pct.toFixed(1)}%"></i></span></span>`;
     btn.setAttribute('aria-label', `${title(st)}, ${st.master ? 'Prestige Master' : rankOf(st.l)}. Show workout stats`);
     const left = Math.max(0, WEEK_GOAL - r.weekCount);
@@ -212,7 +253,8 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
       <div class="lv-row"><span>Passes</span><span class="lv-pass" aria-label="${r.passes} of ${MAX_PASSES} passes">${Array.from({ length: MAX_PASSES }, (_, i) => `<i class="${i < r.passes ? 'on' : ''}"></i>`).join('')}</span></div>
       <div class="lv-row"><span>XP multiplier</span><b class="lv-mult">x${(Math.round(r.multiplier * 100) / 100).toFixed(2)}</b></div>
       ${lastLine ? `<p class="lv-last">${esc(lastLine)}</p>` : ''}
-      <div class="lv-mus">${MUSCLES.map(m => { const k = muscleLevel(r.muscleXp[m]); return `<span>${m}</span><span class="lv-mb"><i style="width:${(k.left / k.next * 100).toFixed(1)}%"></i></span><span class="lv-ml">${k.l}</span>`; }).join('')}</div>`;
+      <div class="lv-mus">${MUSCLES.map(m => { const k = muscleLevel(r.muscleXp[m]), c = cm.muscles[m]; const tip = `${c.camo ? c.camo + ' camo' : 'No camo yet'}${c.next ? `. Next, ${c.next.name}: ${c.next.txt}` : ''}`; return `<button type="button" class="lv-mn" data-m="${m}" aria-expanded="${openM === m}"><i class="cam ${c.camo ? 'c-' + c.camo.toLowerCase() : ''}" aria-hidden="true"></i>${m}</button><span class="lv-mb"><i style="width:${(k.left / k.next * 100).toFixed(1)}%"></i></span><span class="lv-ml">${k.l}</span>${openM === m ? `<p class="lv-tip">${esc(tip)}</p>` : ''}`; }).join('')}</div>
+      ${cm.darkMatter ? '<p class="lv-dm">Dark Matter unlocked</p>' : cm.allDiamond ? '<p class="lv-last">Every muscle is Diamond. Finish a marathon for Dark Matter</p>' : ''}`;
     const key = 'lvlSeen:' + (getUser() || {}).id;
     const now = `${st.master ? 'M' : st.p}:${st.l}`;
     let seen = null; try { seen = localStorage.getItem(key); } catch (e) { /* private mode */ }
@@ -244,6 +286,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
     pop.hidden = !o; btn.setAttribute('aria-expanded', String(o));
   }
   btn.addEventListener('click', e => { e.stopPropagation(); setOpen(pop.hidden); });
+  pop.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('.lv-mn'); if (!b) return; openM = openM === b.dataset.m ? null : b.dataset.m; render(); });
   document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target)) setOpen(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { setOpen(false); btn.focus(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && getUser()) load(); });
