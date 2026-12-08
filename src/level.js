@@ -6,8 +6,11 @@
 //   is lost per missed workout, never below level 1 of the current prestige.
 //   Levels 1-55 per prestige (level n to n+1 costs 300 + 20(n-1) XP), prestige 1-10, then Prestige Master,
 //   1000 XP per level up to 1000.
+//   Bonuses (public.recovery_logs), once each per day: +50 XP for training at Movati, +25 XP for a sauna, +25 XP for a cold shower.
+//   Recovery days don't count toward the 4 workouts.
 
 export const RULES_START = '2026-12-07';
+export const RECOVERY_XP = { movati: 50, sauna: 25, cold_shower: 25 };
 const MAXL = 55, MAXP = 10, MASTER = 1000, MXP = 1000, WEEK_GOAL = 4;
 export const MUSCLES = ['Shoulders', 'Back', 'Chest', 'Arms', 'Legs', 'Core'];
 const RANKS = [[1, 'Private'], [4, 'Private First Class'], [8, 'Lance Corporal'], [12, 'Corporal'], [16, 'Sergeant'], [20, 'Staff Sergeant'], [24, 'Gunnery Sergeant'], [28, 'Master Sergeant'], [32, 'Second Lieutenant'], [35, 'First Lieutenant'], [38, 'Captain'], [41, 'Major'], [44, 'Lieutenant Colonel'], [47, 'Colonel'], [50, 'Brigadier General'], [52, 'Major General'], [54, 'General'], [55, 'Commander']];
@@ -49,19 +52,24 @@ const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return localDate(d); };
 export const mondayOf = s => { const d = parse(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return localDate(d); };
 
-export function compute(rows, todayStr) {
+export function compute(rows, todayStr, recovery = []) {
   const byDay = new Map();
   for (const r of rows) { if (!byDay.has(r.performed_on)) byDay.set(r.performed_on, []); byDay.get(r.performed_on).push(r); }
   const days = [...byDay.keys()].sort();
+  const recSeen = new Set(), rec = [];
+  for (const x of recovery) { const k = x.performed_on + x.kind; if (RECOVERY_XP[x.kind] && !recSeen.has(k)) { recSeen.add(k); rec.push(x); } }
+  let recoveryWeek = 0;
   const best = {};                                     // exercise -> { load, reps }
   const muscleXp = Object.fromEntries(MUSCLES.map(m => [m, 0]));
   let total = 0, streak = 0, records = 0;
   const history = [];                                  // judged weeks, newest last
   const thisMon = mondayOf(todayStr);
-  const firstMon = days.length ? mondayOf(days[0] < RULES_START ? days[0] : RULES_START) : mondayOf(RULES_START);
+  const first = [days[0], ...rec.map(x => x.performed_on), RULES_START].filter(Boolean).sort()[0];
+  const firstMon = mondayOf(first);
   for (let mon = firstMon; mon <= thisMon; mon = addDays(mon, 7)) {
     const end = addDays(mon, 6);
     const weekDays = days.filter(d => d >= mon && d <= end);
+    for (const x of rec) if (x.performed_on >= mon && x.performed_on <= end) { total += RECOVERY_XP[x.kind]; if (mon === thisMon) recoveryWeek += RECOVERY_XP[x.kind]; }
     for (const d of weekDays) {
       const sets = byDay.get(d);
       total += 100;
@@ -95,7 +103,7 @@ export function compute(rows, todayStr) {
     }
   }
   const weekCount = days.filter(d => d >= thisMon).length;
-  return { total: Math.round(total), state: place(total), streak, records, muscleXp, weekCount, judged: thisMon >= RULES_START, history };
+  return { total: Math.round(total), state: place(total), streak, records, muscleXp, weekCount, recoveryWeek, judged: thisMon >= RULES_START, history };
 }
 
 export function muscleLevel(xp) {
@@ -149,13 +157,13 @@ const flame = '<svg class="lv-flame" viewBox="0 0 12 14" aria-hidden="true"><pat
 // ---------- UI ----------
 export function initLevel({ sb, $, esc, flash, getUser }) {
   const btn = $('#lvlBtn'), pop = $('#lvlPop');
-  let rows = [], channel = null;
+  let rows = [], recovery = [], channel = null;
 
   function title(st) { return st.master ? `Master level ${st.l}` : st.p ? `Prestige ${st.p}, level ${st.l}` : `Level ${st.l}`; }
   function short(st) { return st.master ? `Master ${st.l}` : st.p ? `P${st.p} · ${st.l}` : `Level ${st.l}`; }
 
   function render() {
-    const r = compute(rows, localDate(new Date()));
+    const r = compute(rows, localDate(new Date()), recovery);
     const st = r.state;
     const pct = st.next ? Math.min(100, st.left / st.next * 100) : 100;
     btn.hidden = false;
@@ -175,6 +183,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
       <div class="lv-pres" aria-label="Prestige ${st.p} of ${MAXP}">${Array.from({ length: MAXP }, (_, i) => `<i class="${i < st.p ? 'on' : ''}"></i>`).join('')}<i class="m${st.master ? ' on' : ''}"></i></div>
       <div class="lv-row"><span>This week</span><span class="lv-pips">${[0, 1, 2, 3].map(i => `<i class="${i < r.weekCount ? 'on' : ''}"></i>`).join('')}</span></div>
       ${warn}
+      ${r.recoveryWeek ? `<p class="lv-last">Movati, sauna and cold shower bonuses this week: +${r.recoveryWeek} XP</p>` : ''}
       <div class="lv-row lv-ks"><span>Kill streak</span><b>${flame}${r.streak} week${r.streak === 1 ? '' : 's'}</b></div>
       ${lastLine ? `<p class="lv-last">${esc(lastLine)}</p>` : ''}
       <div class="lv-mus">${MUSCLES.map(m => { const k = muscleLevel(r.muscleXp[m]); return `<span>${m}</span><span class="lv-mb"><i style="width:${(k.left / k.next * 100).toFixed(1)}%"></i></span><span class="lv-ml">${k.l}</span>`; }).join('')}</div>`;
@@ -191,14 +200,19 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
 
   async function load() {
     const u = getUser(); if (!u) return;
-    const { data, error } = await sb.from('workout_sets').select('performed_on,exercise,muscle,weight_lb,implements,reps').eq('user_id', u.id).order('performed_on').order('created_at');
-    if (error) return;
-    rows = data || [];
+    const [a, b] = await Promise.all([
+      sb.from('workout_sets').select('performed_on,exercise,muscle,weight_lb,implements,reps').eq('user_id', u.id).order('performed_on').order('created_at'),
+      sb.from('recovery_logs').select('performed_on,kind').eq('user_id', u.id).order('performed_on'),
+    ]);
+    if (a.error) return;
+    rows = a.data || [];
+    recovery = b.error ? [] : (b.data || []);
     render();
   }
   function subscribe() {
     const u = getUser(); if (!u || channel) return;
-    channel = sb.channel('workout-live').on('postgres_changes', { event: '*', schema: 'public', table: 'workout_sets', filter: `user_id=eq.${u.id}` }, () => load()).subscribe();
+    channel = sb.channel('workout-live').on('postgres_changes', { event: '*', schema: 'public', table: 'workout_sets', filter: `user_id=eq.${u.id}` }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recovery_logs', filter: `user_id=eq.${u.id}` }, () => load()).subscribe();
   }
   function setOpen(o) {
     pop.hidden = !o; btn.setAttribute('aria-expanded', String(o));
@@ -209,7 +223,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && getUser()) load(); });
 
   return {
-    start() { rows = []; load(); subscribe(); },
+    start() { rows = []; recovery = []; load(); subscribe(); },
     stop() { if (channel) sb.removeChannel(channel); channel = null; rows = []; btn.hidden = true; setOpen(false); },
   };
 }

@@ -61,6 +61,7 @@ The level button at the top right of the Tasks header turns workouts into a Blac
 - **XP:** weight × implements × reps ÷ 10 per set, 100 per workout day, 50 per exercise record per day.
 - **Levels:** 1 to 55 (level n to n+1 costs 300 + 20(n−1) XP), then Prestige 1 to 10, then Prestige Master up to level 1,000 at 1,000 XP a level.
 - **Weeks (Monday to Sunday, from Dec 7, 2026):** 4 or more workout days add one week to the kill streak and give 250 XP × the streak, up to 5. Fewer resets the streak and costs one level per missed workout, never below level 1 of the current prestige. A week is judged once Sunday is over.
+- **Bonuses:** `public.recovery_logs` gives +50 XP for training at Movati, +25 XP for a sauna and +25 XP for a cold shower, once each per day. These don't count toward the 4 workouts.
 - The logic lives in `src/level.js`.
 
 ## Routines (scheduled notifications)
