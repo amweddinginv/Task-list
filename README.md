@@ -75,6 +75,7 @@ The level button at the top right of the Tasks header turns workouts into a Blac
   - **Dark Matter** needs every muscle on Diamond plus a marathon, logged in `recovery_logs` with kind `marathon` for +5000 XP. It makes the badge glow purple.
   - **Logging:** bodyweight moves log weight 0, and timed holds log seconds as reps.
 - **Loot fund:** `public.loot` holds real money for guilt-free spending. You earn $5 per workout day, $25 per pass earned, $100 per prestige and $50 per Gold camo, and `spend` rows are subtracted. `wish` rows are items locked until a milestone: a best streak in weeks, a prestige, or a number of Gold camos. A wish whose name matches a spend row counts as bought and is hidden.
+- **Bodyweight moves:** pull-ups and dips set `bodyweight = true`. Their load is bodyweight (173 lb in `BODYWEIGHT_LB`) minus `assist_lb` plus any added weight, so more machine assistance earns less XP. Assisted sets never count toward camo challenges.
 - The logic lives in `src/level.js`.
 
 ## Routines (scheduled notifications)
