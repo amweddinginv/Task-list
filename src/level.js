@@ -25,6 +25,11 @@ export const snowball = streak => Math.min(2.5, 1 + 0.1 * streak);
 export const multiplierFor = (days, streak) => weekBonus(days) * snowball(streak);
 const MAXL = 55, MAXP = 10, MASTER = 1000, MXP = 1000, WEEK_GOAL = 4, LEVELS_PER_MISS = 2, MAX_PASSES = 2;
 export const MUSCLES = ['Shoulders', 'Back', 'Chest', 'Arms', 'Legs', 'Core'];
+// Bodyweight moves (pull-ups, dips): load = bodyweight - machine assistance + added weight, so more assistance earns less XP.
+export const BODYWEIGHT_LB = 173;
+export const loadOf = s => s.bodyweight
+  ? Math.max(0, BODYWEIGHT_LB - Number(s.assist_lb || 0) + Number(s.weight_lb || 0))
+  : Number(s.weight_lb) * (s.implements || 1);
 const RANKS = [[1, 'Private'], [4, 'Private First Class'], [8, 'Lance Corporal'], [12, 'Corporal'], [16, 'Sergeant'], [20, 'Staff Sergeant'], [24, 'Gunnery Sergeant'], [28, 'Master Sergeant'], [32, 'Second Lieutenant'], [35, 'First Lieutenant'], [38, 'Captain'], [41, 'Major'], [44, 'Lieutenant Colonel'], [47, 'Colonel'], [50, 'Brigadier General'], [52, 'Major General'], [54, 'General'], [55, 'Commander']];
 const rankOf = l => RANKS.filter(r => l >= r[0]).pop()[1];
 
@@ -90,7 +95,7 @@ export function compute(rows, todayStr, recovery = []) {
       total += 100;
       const dayBest = {};
       for (const s of sets) {
-        const load = Number(s.weight_lb) * (s.implements || 1);
+        const load = loadOf(s);
         const xp = load * s.reps / 10;
         total += xp * mult;
         if (muscleXp[s.muscle] !== undefined) muscleXp[s.muscle] += xp;
@@ -147,7 +152,8 @@ export const CAMOS = {
   Legs: { gold: [{ m: /squat/i, load: 175, reps: 5, txt: 'Squat 175 lb × 5' }], diamond: [{ m: /squat/i, load: 260, reps: 5, txt: 'Squat 260 lb × 5' }] },
   Core: { gold: [{ m: /hanging (knee|leg) raise|toes.to.bar/i, load: 0, reps: 10, txt: '10 hanging leg raises' }], diamond: [{ m: /toes.to.bar/i, load: 0, reps: 15, txt: '15 toes-to-bar' }, { m: /plank/i, load: 0, reps: 180, txt: '3-minute plank' }] },
 };
-const met = (rows, c) => rows.some(r => c.m.test(r.exercise) && Number(r.weight_lb) * (r.implements || 1) >= c.load && r.reps >= c.reps);
+// Assisted sets never count toward a challenge; for bodyweight moves the target load is the added weight.
+const met = (rows, c) => rows.some(r => c.m.test(r.exercise) && !Number(r.assist_lb || 0) && (r.bodyweight ? Number(r.weight_lb || 0) : loadOf(r)) >= c.load && r.reps >= c.reps);
 export function camos(rows, recovery = []) {
   const out = {};
   for (const m of MUSCLES) {
@@ -291,7 +297,7 @@ export function initLevel({ sb, $, esc, flash, getUser }) {
   async function load() {
     const u = getUser(); if (!u) return;
     const [a, b, c] = await Promise.all([
-      sb.from('workout_sets').select('performed_on,exercise,muscle,weight_lb,implements,reps').eq('user_id', u.id).order('performed_on').order('created_at'),
+      sb.from('workout_sets').select('performed_on,exercise,muscle,weight_lb,implements,reps,bodyweight,assist_lb').eq('user_id', u.id).order('performed_on').order('created_at'),
       sb.from('recovery_logs').select('performed_on,kind').eq('user_id', u.id).order('performed_on'),
       sb.from('loot').select('kind,item,amount,unlock_type,unlock_value,happened_on').eq('user_id', u.id).order('created_at'),
     ]);
