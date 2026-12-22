@@ -239,6 +239,13 @@ update public.projects set status = 'done', archived = true where name = 'Curren
 update public.projects set archived = false, status = 'working' where name = 'Current Outing';
 ```
 
+**Card percentages show today only** (America/Toronto day):
+- They count tasks due today or overdue, plus any task completed today.
+- The percentage is the done ones out of that set.
+- Future and undated tasks only count if they were completed today.
+- With nothing in the set, no percentage is shown.
+- It updates on every tick and resets at midnight.
+
 A task belongs to a project through `tasks.project_id`. `null` means no project; those tasks make up the **Later Problem** list at the bottom of the Overview.
 
 **Later Problem** has tag filters and two sort orders:

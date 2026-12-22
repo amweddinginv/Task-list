@@ -939,6 +939,28 @@ function pjStats(id){
   return { total: list.length, done, open: list.length - done, pct: list.length ? Math.round(done / list.length * 100) : 0,
     over: list.filter(t => !t.done && t.due && dayDiff(t.due) < 0).length };
 }
+// Today's progress for a card (America/Toronto day): tasks due today or overdue, plus anything ticked today.
+// Future and undated tasks only count if they were completed today.
+const TZ = 'America/Toronto';
+const tzDayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const tzDay = ms => tzDayFmt.format(new Date(ms));   // "YYYY-MM-DD"
+function todayStats(id){
+  const today = tzDay(Date.now());
+  const list = [...tasks.values()].filter(t => t.projectId === id && (
+    t.due === today ||
+    (!t.done && t.due && t.due < today) ||
+    (t.done && t.completedAt && tzDay(t.completedAt) === today)));
+  const done = list.filter(t => t.done).length;
+  return { total: list.length, done, pct: list.length ? Math.round(done / list.length * 100) : null };
+}
+// Re-draw just after local midnight so "today" starts fresh.
+function msToTorontoMidnight(){
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return (24 * 3600 - (+p.hour * 3600 + +p.minute * 60 + +p.second)) * 1000 + 1500;
+}
+(function scheduleMidnight(){ setTimeout(() => { if(user && layout !== 'notes') render(); scheduleMidnight(); }, msToTorontoMidnight()); })();
+const todayBar = (d, big) => d.total ? `<span class="pj-bar${big ? ' big' : ''}" title="Today: ${d.done} of ${d.total} done"><i style="width:${d.pct}%"></i></span>` : '';
+const todayText = (d, open) => d.total ? `${d.done} of ${d.total} today · ${d.pct}%` : (open ? `Nothing due today · ${open} open` : 'Nothing due today');
 function setProject(v){
   curProject = v; openSwipe = null;
   try { localStorage.setItem('project', v); } catch(e){}
@@ -948,12 +970,12 @@ function statusPill(st){ const [l, c] = PJ_STATUS[st] || PJ_STATUS.working; retu
 function renderProjects(){
   const all = pjStats('all');
   const cards = sortedProjects().map(pj => {
-    const s = pjStats(pj.id);
+    const s = pjStats(pj.id), d = todayStats(pj.id);
     return `<button class="pj-card ${curProject === pj.id ? 'on' : ''}" data-pj="${esc(pj.id)}" style="--pc:${esc(pj.color)}">
       <span class="pj-name">${esc(pj.name)}</span>
       ${statusPill(pj.status)}
-      <span class="pj-bar"><i style="width:${s.pct}%"></i></span>
-      <small>${s.total ? `${s.done} of ${s.total} done · ${s.pct}%` : 'No tasks yet'}${s.over ? ` · <em>${s.over} overdue</em>` : ''}</small>
+      ${todayBar(d)}
+      <small>${s.total ? todayText(d, s.open) : 'No tasks yet'}${s.over ? ` · <em>${s.over} overdue</em>` : ''}</small>
     </button>`;
   }).join('');
   $('#projects').classList.toggle('compact', curProject === 'board');
@@ -965,11 +987,11 @@ function renderProjects(){
     ${archived.size ? `<button class="pj-card pj-all pj-arch" data-pj="archived"><span class="pj-name">Archived</span><small>${archived.size} finished</small></button>` : ''}`;
   const pj = projects.get(curProject);
   if(pj){
-    const s = pjStats(pj.id);
+    const s = pjStats(pj.id), d = todayStats(pj.id);
     $('#pjHead').innerHTML = `<div class="pj-head" style="--pc:${esc(pj.color)}">
       <div class="pj-head-top"><span class="pj-dot"></span><b>${esc(pj.name)}</b>${statusPill(pj.status)}<button class="pj-more" data-pjact="menu" aria-label="Project options">⋯</button></div>
-      <span class="pj-bar big"><i style="width:${s.pct}%"></i></span>
-      <small>${s.done} of ${s.total} tasks done · ${s.pct}%${s.over ? ` · <em>${s.over} overdue</em>` : ''}</small>
+      ${todayBar(d, true)}
+      <small>${todayText(d, s.open)}${s.over ? ` · <em>${s.over} overdue</em>` : ''}</small>
       ${s.total && !s.open ? `<button class="pj-finish" data-pjact="finish">✓ Finish card</button>` : ''}
     </div>`;
   } else if(curProject === 'none'){
@@ -1005,14 +1027,14 @@ function boardHTML(){
     const list = [...tasks.values()].filter(t => t.projectId === pj.id && matches(t));
     const open = list.filter(t => !t.done).sort((a, b) => ord(a) - ord(b));
     const done = list.filter(t => t.done).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-    const s = pjStats(pj.id);
+    const s = pjStats(pj.id), d = todayStats(pj.id);
     return `<section class="tr-col" data-col="${esc(pj.id)}" style="--pc:${esc(pj.color)}">
       <header class="tr-head" title="Drag to move this card">
         <button class="tr-name" data-pj="${esc(pj.id)}">${esc(pj.name)}</button>
         <span class="tr-count" title="${s.open} of ${s.total} left">${s.open}</span>
         <button class="tr-menu" data-colmenu="${esc(pj.id)}" aria-label="Card options">⋯</button>
       </header>
-      <div class="tr-sub">${statusPill(pj.status)}<span class="pj-bar"><i style="width:${s.pct}%"></i></span><small>${s.pct}%</small></div>
+      <div class="tr-sub">${statusPill(pj.status)}${d.total ? `${todayBar(d)}<small title="Today: ${d.done} of ${d.total} done">${d.pct}%</small>` : ''}</div>
       ${s.total && !s.open ? `<button class="tr-finish" data-finish="${esc(pj.id)}">✓ Finish card</button>` : ''}
       <div class="tr-cards">
         ${open.map(cardHTML).join('')}
