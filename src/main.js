@@ -36,7 +36,7 @@ $('#today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long
 const fromRow = r => ({
   id: r.id, title: r.title, important: !!r.important, priority: r.priority || 'normal', done: !!r.done,
   completedAt: r.completed_at ?? null, created: r.created, order: r.order, due: r.due ?? null, repeat: r.repeat ?? null,
-  reminderAt: r.reminder_at ?? null, remindedAt: r.reminded_at ?? null, projectId: r.project_id ?? null,
+  reminderAt: r.reminder_at ?? null, remindedAt: r.reminded_at ?? null, projectId: r.project_id ?? null, tag: r.tag ?? null, pending: !!r.pending,
   notes: r.notes || '', steps: arr(r.steps), links: arr(r.links), files: arr(r.files)
 });
 const KEYMAP = { completedAt:'completed_at', reminderAt:'reminder_at', remindedAt:'reminded_at', projectId:'project_id' };
@@ -198,12 +198,37 @@ function inProject(t){
   if(curProject === 'none' || curProject === 'board') return !t.projectId || !projects.has(t.projectId);
   return t.projectId === curProject;
 }
+// ---------- tags and the "Later Problem" list ----------
+const TAGS = [['avenjineers', 'Avenjineers', '#a25ddc'], ['1p13', '1P13', '#7a003c'], ['life', 'Life', '#00a86b'], ['other', 'Other', '#8a8886']];
+const TAG = Object.fromEntries(TAGS.map(([v, l, c]) => [v, { label: l, color: c }]));
+let lpTag = 'all', lpSort = 'priority';
+try { lpTag = localStorage.getItem('lpTag') || 'all'; lpSort = localStorage.getItem('lpSort') || 'priority'; } catch(e){}
+const prioRank = t => t.important ? 0 : (t.priority === 'low' ? 2 : 1);
 function sorted(done){
-  return [...tasks.values()].filter(t=>!!t.done===done && matches(t) && inProject(t)).sort((a,b)=>{
+  const later = curProject === 'board';
+  return [...tasks.values()].filter(t=>!!t.done===done && matches(t) && inProject(t) && (!later || lpTag === 'all' || t.tag === lpTag)).sort((a,b)=>{
     if(done) return (b.completedAt||0)-(a.completedAt||0);
+    if(later){
+      // Ranked by priority (Important, Normal, Low), or with "Pending update" ones on top.
+      if(lpSort === 'pending' && a.pending !== b.pending) return a.pending ? -1 : 1;
+      if(prioRank(a) !== prioRank(b)) return prioRank(a) - prioRank(b);
+    }
     return ord(a)-ord(b);
   });
 }
+function renderLaterTools(){
+  const pool = [...tasks.values()].filter(t => !t.done && (!t.projectId || !projects.has(t.projectId)));
+  const n = v => pool.filter(t => v === 'all' || t.tag === v).length;
+  $('#lpTags').innerHTML = [['all', 'All', 'var(--accent)'], ...TAGS].map(([v, l, c]) =>
+    `<button class="lp-tag ${lpTag === v ? 'on' : ''}" data-lptag="${v}" style="--tc:${c}">${l} <small>${n(v)}</small></button>`).join('');
+  const pend = pool.filter(t => t.pending && (lpTag === 'all' || t.tag === lpTag)).length;
+  $('#lpSort').innerHTML = `<button data-lpsort="priority" class="${lpSort === 'priority' ? 'on' : ''}">Priority</button><button data-lpsort="pending" class="${lpSort === 'pending' ? 'on' : ''}">Pending${pend ? ` (${pend})` : ''}</button>`;
+}
+$('#genTitle').addEventListener('click', e => {
+  const t = e.target.closest('[data-lptag]'), s = e.target.closest('[data-lpsort]');
+  if(t){ lpTag = t.dataset.lptag; try { localStorage.setItem('lpTag', lpTag); } catch(err){} renderList(); }
+  if(s){ lpSort = s.dataset.lpsort; try { localStorage.setItem('lpSort', lpSort); } catch(err){} renderList(); }
+});
 
 // ---------- reminders ----------
 function remindText(iso){
@@ -239,6 +264,8 @@ function rowHTML(t){
   if(pj) meta.push(`<span class="pj-chip" style="--pc:${esc(pj.color)}">${esc(pj.name)}</span>`);
   if(steps.length) meta.push(`<span>${steps.filter(s=>s.done).length} of ${steps.length}</span>`);
   if(p==='low' && !t.done) meta.push(`<span class="chip low">Low priority</span>`);
+  if(t.pending && !t.done) meta.push(`<span class="chip pending-chip">Pending update</span>`);
+  if(t.tag && TAG[t.tag]) meta.push(`<span class="tag-chip" style="--tc:${TAG[t.tag].color}">${TAG[t.tag].label}</span>`);
   if(t.notes && String(t.notes).trim()) meta.push(`<span title="Has notes">${ICON.note}Note</span>`);
   if(links.length) meta.push(`<span title="Links">${ICON.link}${links.length}</span>`);
   if(files.length) meta.push(`<span title="Files">${ICON.clip}${files.length}</span>`);
@@ -281,12 +308,13 @@ function renderListNow(){
   const boardMode = curProject === 'board';
   $('#board').hidden = !boardMode;
   $('#genTitle').hidden = !boardMode;
-  $('#addInput').placeholder = boardMode ? 'Add a general task' : 'Add a task';
+  if(boardMode) renderLaterTools();
+  $('#addInput').placeholder = boardMode ? (lpTag !== 'all' ? `Add a later problem (${TAG[lpTag].label})` : 'Add a later problem') : 'Add a task';
   if(boardMode && !(bdAdding && document.activeElement && document.activeElement.closest && document.activeElement.closest('#board'))) $('#board').innerHTML = boardHTML();
   const open = sorted(false), done = sorted(true);
   const list = $('#list');
   if(!query && curProject !== 'all' && !open.length && !done.length){
-    list.innerHTML = boardMode ? `<div class="state"><strong>No general tasks</strong>Things without a project (errands, house stuff) go here.</div>`
+    list.innerHTML = boardMode ? (lpTag !== 'all' ? `<div class="state"><strong>Nothing tagged ${TAG[lpTag].label}</strong>Add one above and it gets this tag.</div>` : `<div class="state"><strong>No later problems</strong>Things without a project (errands, house stuff) go here.</div>`)
       : `<div class="state"><strong>No tasks here yet</strong>Add one above and it goes into this project.</div>`;
     $('#doneToggle').hidden = true; $('#doneList').hidden = true; return;
   }
@@ -368,6 +396,19 @@ function renderPanel(force){
         <div class="seg pj-seg">
           <button data-act="pj" data-v="" class="${!t.projectId || !projects.has(t.projectId) ? 'on' : ''}">None</button>
           ${sortedProjects().map(pj => `<button data-act="pj" data-v="${esc(pj.id)}" class="${t.projectId === pj.id ? 'on' : ''}" style="--pc:${esc(pj.color)}"><span class="dot" style="background:${esc(pj.color)}"></span>${esc(pj.name)}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-label">TAG</div>
+        <div class="seg">
+          <button data-act="tag" data-v="" class="${!t.tag ? 'on' : ''}">None</button>
+          ${TAGS.map(([v, l, c]) => `<button data-act="tag" data-v="${v}" class="${t.tag === v ? 'on' : ''}"><span class="dot" style="background:${c}"></span>${l}</button>`).join('')}
+        </div>
+        <div class="row-label">STATUS</div>
+        <div class="seg">
+          <button data-act="pend" data-v="0" class="${!t.pending ? 'on' : ''}">Active</button>
+          <button data-act="pend" data-v="1" class="${t.pending ? 'on' : ''}"><span class="dot" style="background:#fdab3d"></span>Pending update</button>
         </div>
       </div>
 
@@ -603,7 +644,8 @@ $('#addForm').addEventListener('submit', e => {
   const v = $('#addInput').value.trim(); if(!v || !col) return;
   if(!canWrite){ setStatus('This list is read-only for you.'); return; }
   $('#addInput').value=''; $('#addGo').hidden = true;
-  createTask(newId(), {title:v, important:false, priority:'normal', done:false, notes:'', steps:[], links:[], files:[], created:Date.now(), completedAt:null, order: edgeOrder(1), projectId: projects.has(curProject) ? curProject : null});
+  createTask(newId(), {title:v, important:false, priority:'normal', done:false, notes:'', steps:[], links:[], files:[], created:Date.now(), completedAt:null, order: edgeOrder(1), projectId: projects.has(curProject) ? curProject : null,
+    ...(curProject === 'board' && lpTag !== 'all' ? { tag: lpTag } : {})});
 });
 
 // ---------- search ----------
@@ -661,6 +703,8 @@ panel.addEventListener('click', e => {
       patch(id, dueFields(t, ymd(d))); renderPanel(true); break;
     }
     case 'pj': patch(id, {projectId: b.dataset.v || null}); renderPanel(true); break;
+    case 'tag': patch(id, {tag: b.dataset.v || null}); renderPanel(true); break;
+    case 'pend': patch(id, {pending: b.dataset.v === '1'}); renderPanel(true); break;
     case 'due-clear': patch(id, dueFields(t, null)); renderPanel(true); break;
     case 'time-clear': e.preventDefault(); patch(id, {reminderAt:null, remindedAt:null}); renderPanel(true); break;
     case 'repeat': {

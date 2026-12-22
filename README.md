@@ -239,7 +239,18 @@ update public.projects set status = 'done', archived = true where name = 'Curren
 update public.projects set archived = false, status = 'working' where name = 'Current Outing';
 ```
 
-A task belongs to a project through `tasks.project_id`. `null` means no project.
+A task belongs to a project through `tasks.project_id`. `null` means no project; those tasks make up the **Later Problem** list at the bottom of the Overview.
+
+**Later Problem** has tag filters and two sort orders:
+- `tasks.tag`: `avenjineers`, `1p13`, `life`, `other`, or `null`.
+- `tasks.pending`: `true` = waiting on an update (shown as "Pending update").
+- **Priority** sort: Important first, then Normal, then Low.
+- **Pending** sort: pending tasks on top, then by priority.
+
+```sql
+-- Add a later problem tagged 1P13, waiting on an update
+insert into public.tasks (title, tag, pending) values ('Ask about lab room booking', '1p13', true);
+```
 
 ```sql
 -- Add a task to the Lending Library project

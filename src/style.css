@@ -742,3 +742,21 @@ body.nt-mode:has(.nt-note){background:#fff}
 .lv-wish{display:flex;justify-content:space-between;gap:8px;margin:4px 0 0;font-size:12px;color:var(--muted)}
 .lv-wish span:last-child{text-align:right}
 .lv-wish.ok span:last-child{color:var(--low)}
+
+/* ---------- "Later Problem" list (bottom of Overview) ---------- */
+.lp-head{display:flex;flex-direction:column;gap:8px;margin:6px 0 -2px}
+.lp-head .gen-title{margin:0}
+.lp-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.lp-tags{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0}
+.lp-tags::-webkit-scrollbar{display:none}
+.lp-tag{--tc:var(--accent);flex:none;display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:16px;font-size:13px;font-weight:600;background:var(--surface);box-shadow:var(--shadow);color:var(--fg)}
+.lp-tag small{font-weight:500;color:var(--muted)}
+.lp-tag.on{background:var(--tc);color:#fff}
+.lp-tag.on small{color:rgba(255,255,255,.85)}
+.lp-sort{flex:none;padding:0;flex-wrap:nowrap}
+.lp-sort button{min-width:0;padding:5px 12px;font-size:12.5px;background:var(--surface)}
+.tag-chip{--tc:#8a8886;display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:1px 7px;border-radius:10px;color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,transparent)}
+.chip.pending-chip{background:#fff1db;color:#b26a00}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .chip.pending-chip{background:#3d2c12;color:#fdab3d}:root:not([data-theme="light"]) .tag-chip{color:color-mix(in srgb,var(--tc) 55%,#fff)}}
+.meta .chip.pending-chip,.meta .tag-chip{white-space:nowrap;flex:none;display:inline-block;line-height:16px}
+.chip.pending-chip{padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700}
