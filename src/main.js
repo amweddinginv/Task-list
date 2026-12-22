@@ -250,7 +250,32 @@ function rowHTML(t){
     <button class="star ${t.important?'on':''}" data-act="star" aria-label="${t.important?'Remove importance':'Mark as important'}" aria-pressed="${!!t.important}">${t.important?ICON.starOn:ICON.starOff}</button>
   </div></div>`;
 }
+// ---------- keep scroll positions across re-renders ----------
+// Re-rendering replaces whole blocks of HTML (list, board, project strip, details panel).
+// Rebuilt scroll boxes start at 0, so remember where everything was and put it back.
+function saveScroll(){
+  const s = { x: window.scrollX, y: window.scrollY, strip: $('#projects').scrollLeft, board: null, cols: {} };
+  const b = document.querySelector('#board .tr-board');
+  if(b) s.board = b.scrollLeft;
+  document.querySelectorAll('#board .tr-col[data-col]').forEach(c => { const k = c.querySelector('.tr-cards'); if(k) s.cols[c.dataset.col] = k.scrollTop; });
+  return s;
+}
+function restoreScroll(s){
+  const strip = $('#projects');
+  if(strip.scrollLeft !== s.strip) strip.scrollLeft = s.strip;
+  const b = document.querySelector('#board .tr-board');
+  if(b && s.board != null && b.scrollLeft !== s.board) b.scrollLeft = s.board;
+  document.querySelectorAll('#board .tr-col[data-col]').forEach(c => {
+    const k = c.querySelector('.tr-cards'), v = s.cols[c.dataset.col];
+    if(k && v && k.scrollTop !== v) k.scrollTop = v;
+  });
+  if(window.scrollY !== s.y || window.scrollX !== s.x) window.scrollTo(s.x, s.y);
+}
 function renderList(){
+  const s = saveScroll();
+  try { renderListNow(); } finally { restoreScroll(s); }
+}
+function renderListNow(){
   if(drag && drag.active) return;
   renderProjects();
   const boardMode = curProject === 'board';
@@ -302,6 +327,9 @@ function renderPanel(force){
   const tday = ymd(today0()), tmrw = ymd(addDays(today0(),1));
   const created = t.created ? new Date(t.created).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : '';
   const dn = t.due ? dayDiff(t.due) : null;
+  const oldScroll = panel.querySelector('.p-scroll');
+  const keepTop = oldScroll && panel.dataset.task === t.id ? oldScroll.scrollTop : 0;
+  panel.dataset.task = t.id;
   panel.innerHTML = `
     <button class="back" data-act="close">${ICON.back}Tasks</button>
     <div class="p-scroll">
@@ -389,10 +417,14 @@ function renderPanel(force){
       <button class="del-btn" data-act="del">${ICON.trash}<span>Delete task</span></button>
     </div>`;
   autosize($('#pTitle'));
+  if(keepTop) panel.querySelector('.p-scroll').scrollTop = keepTop;
   ensureUrls(files.filter(f=>IMG.test(f.type||'')).map(f=>f.id));
 }
 function autosize(el){ if(!el) return; el.style.height='auto'; el.style.height=el.scrollHeight+'px'; }
-function render(force){ renderList(); renderPanel(force); }
+function render(force){
+  const s = saveScroll();
+  try { renderListNow(); renderPanel(force); } finally { restoreScroll(s); }
+}
 
 // ---------- completion ----------
 let actx = null;
